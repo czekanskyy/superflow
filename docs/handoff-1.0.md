@@ -352,19 +352,24 @@ For a later version (nothing below is started; every guard change gets a scope l
 first):
 
 - The guard, reads of secret files:
-  - `rg KEY -g.env`: the value attached to the short option is not seen, while `-g .env` is.
+  - `rg KEY -gapps/web/.env`: the value attached to the short option is not seen, while `-g apps/web/.env` is.
+  - Bash without `globstar` reads a last `**` as `*`, so `cat infra/*/**` reads files, and passes. The guard
+    takes `**` for folders there. PowerShell is fixed in #51.
+  - A search for `.env` that also leaves `.env` out (`grep -rn .env docs --exclude=.env`) is refused, as with
+    any other pattern: the values of `--exclude` and `--include` are checked like files to read.
   - `grep --context KEY .env`: GNU grep reads nothing, BSD grep may read the file (not run).
   - With more than 5000 names behind a wildcard a reader is checked for the names before the dot files
     only, or for none.
   - PowerShell: a list with a comma and no space is read as one word, so `Get-Content docs/a.md,.env` passes
     (with a space after the comma it is refused). Found in the review of #51, the same in 1.0.1.
-  - PowerShell on Linux and macOS expands a wildcard itself for programs such as `grep` and `cat`, dot files
+  - PowerShell on Linux and macOS expands a wildcard itself for programs such as `grep` and `head`, dot files
     included (not run).
-  - PowerShell does not match a leading dot with `?`. The guard counts it, so `Get-Content */?env` is
-    refused and reads nothing.
+  - PowerShell does not match a leading dot with `?` and reads `^` in `[^x]` as a plain character. The guard
+    counts more there, so `Get-Content */?env` is refused and reads nothing.
 - The guard, text that names a `claude` command: "Automated run `claude -p`" without the parentheses passes,
   as in 1.0.1. A list of words before "run" was tried in #51 and dropped: it refused "First run
-  `claude -p`" and still missed quoted forms.
+  `claude -p`" and still missed quoted forms. With the parentheses a plain mention is refused too
+  ("Fix the headless run (`claude -p`)").
 - `night-branch.mjs finish` and `worktree.teardown` (the last rounds of #50; all rare, rated minor):
   - On POSIX a SIGINT, SIGTERM or SIGHUP within about 1 ms of the end of a setup or teardown can get lost,
     and `finish` goes on (8 of 12 real runs at 500 us after the command ended, 0 of 12 from 1100 us). One

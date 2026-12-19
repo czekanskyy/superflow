@@ -69,7 +69,7 @@ settings and the steps to take by hand. Changes per release are in [CHANGELOG.md
    every project that names one, also when you use a copy of your own there: the next person installs
    what the `ref` says. Once it is merged, each teammate repeats the first command of step 3 with the
    new ref and runs `claude plugin update superflow@superflow --scope project`. If your user settings
-   name the marketplace too, move the `ref` there first.
+   name the marketplace too, set the new `ref` there first, also when that entry has none.
 
    A copy you installed for yourself is not updated by this. `claude plugin list` shows the scope of
    every copy on your machine, and `claude plugin list --json` also the project it belongs to
