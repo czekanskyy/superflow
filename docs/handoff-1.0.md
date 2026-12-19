@@ -351,7 +351,17 @@ Taken up for 1.0.2, each with its scope, its "Not seen" list and its rounds in t
 For a later version (nothing below is started; every guard change gets a scope list and a "Not seen" list
 first):
 
+- **First: the guard does not see a PowerShell command behind an assignment.** `$x = git push origin main`,
+  `$r = gh pr merge 5 --merge`, `$null = Remove-Item -Recurse -Force <path>` and `$x = Get-Content .env` pass,
+  by day and in a night run, and so do the same commands in `try { }`, `@( )`, `ForEach-Object { }`, after
+  `return` and in `foreach ($l in Get-Content .env)`. Without these words each of them is judged as usual, and
+  `$x = (Get-Content .env)`, `$x = & cat .env`, `if` and the body of `foreach` are seen too. The same in 1.0.0
+  and 1.0.1, and not named in the README. Found in the fifth review of #51, measured with `evaluateBash`.
 - The guard, reads of secret files:
+  - PowerShell, other ways to write a path behind two wildcards: `\\.\C:\...`, `//?/C:/...`,
+    `Microsoft.PowerShell.Core\FileSystem::C:/...`, and `. cat apps/*/*env`.
+  - PowerShell: `-Filter`, `-Include` and `-Exclude` are not read, so `Copy-Item apps/*/* out -Filter *.tsx` is
+    refused when a secret lies there. The form with one wildcard was refused before #51 too.
   - `rg KEY -gapps/web/.env`: the value attached to the short option is not seen, while `-g apps/web/.env` is.
   - Bash without `globstar` reads a last `**` as `*`, so `cat infra/*/**` reads files, and passes. The guard
     takes `**` for folders there. PowerShell is fixed in #51.
