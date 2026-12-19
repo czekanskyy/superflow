@@ -1595,6 +1595,15 @@ describe('a recursive search reads the paths it names, and the current folder on
       'move apps/*/*env out',
       'mv apps/*/*env out',
       'more apps/*/*',
+      // ** is * in PowerShell, in the last name too
+      'Get-Content apps/*/**',
+      'Get-Content apps\\*\\**',
+      'Get-Content **/**',
+      'Select-String KEY apps/**/**',
+      'Copy-Item infra/*/** out',
+      // x/.. goes before the names are matched, also when x matches nothing
+      'Get-Content nothing*/../apps/*/*env',
+      'Get-Content apps/*/../../.env',
       'Get-Content deploy/*/id_*',
     ]) test(`denied: ${c}`, () => assert.equal(ps(c), 'deny'));
     test('denied: the same from bash', () => assert.equal(run('pwsh -Command "Get-Content apps/*/*env"'), 'deny'));
@@ -1602,6 +1611,8 @@ describe('a recursive search reads the paths it names, and the current folder on
       'Get-Content docs/*/*.md',
       'Get-Content apps/*/page.*',
       'Get-Content apps/*/*.tsx',
+      'Get-Content **/*.tsx',
+      'Get-Content docs/*/**',
       'Copy-Item infra/*/*.tf out',
       // programs: those of Git for Windows expand the wildcard themselves, without the dot files
       'grep -n x apps/*/*env',

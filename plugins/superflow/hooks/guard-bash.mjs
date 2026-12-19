@@ -1155,7 +1155,8 @@ function expandArgGlob(arg, cwd, hidden = false) {
   const pat = slash >= 0 ? norm.slice(slash + 1) : norm;
   if (/[*?[]/.test(dirPart)) {
     // With the hidden names the list may grow too long to use: then what the other names give still counts.
-    const found = (hidden ? [false, true] : [false]).map((h) => globPaths(norm, cwd, h));
+    // PowerShell takes `x/..` out of the path before it looks for names.
+    const found = [globPaths(norm, cwd), ...(hidden ? [globPaths(path.posix.normalize(norm), cwd, true)] : [])];
     return [arg, ...found.flatMap(({ head, names }) => names ?? [head])];
   }
   const fits = globName(pat);
@@ -1291,7 +1292,10 @@ function globName(seg) {
   return (name) => res.some((re) => re.test(name));
 }
 
-/** What one name of a glob matches in dir: like the shell, hidden names only when the name starts with a dot, or with `hidden` (then only what is there). */
+/**
+ * What one name of a glob matches in dir: like the shell, hidden names only when the name starts with a dot.
+ * hidden: as PowerShell reads it, all names and only what is there.
+ */
 function globIn(dir, seg, cwd, hidden) {
   const join = (n) => (dir.endsWith('/') ? `${dir}${n}` : `${dir}/${n}`);
   if (!/[*?[]/.test(seg)) return hidden && !fs.existsSync(toAbsolute(join(seg), cwd)) ? [] : [join(seg)];
@@ -1302,7 +1306,8 @@ function globIn(dir, seg, cwd, hidden) {
       return [];
     }
   };
-  if (seg !== '**') {
+  // PowerShell reads ** as *.
+  if (seg !== '**' || hidden) {
     const fits = globName(seg);
     return read(dir).filter((e) => e.name === seg || fits(e.name)).map((e) => join(e.name));
   }
