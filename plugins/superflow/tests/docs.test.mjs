@@ -511,7 +511,10 @@ describe('MIGRATION.md (criterion 32)', () => {
   test('the README installs for a team with the pinned add first, and an update moves the ref everywhere it is named', () => {
     assert.deepEqual(commands('README.md'), [ADD, INSTALL]);
     const readme = read(path.join(REPO, 'README.md')).replace(/\s+/g, ' ');
-    assert.ok(readme.includes(`each teammate repeats the first command of step 3 with the new ref and runs \`claude plugin update ${MARKETPLACE.plugin} --scope project\`. If your user settings name the marketplace too, move the \`ref\` there first.`));
+    assert.match(readme, /Make it in every project that names one, also when you use a copy of your own there/);
+    // Every settings file that names the marketplace gets the new ref, and one pair of commands updates a copy of any scope.
+    assert.ok(readme.includes('each teammate sets the same `ref` in their own settings files that name the marketplace (`~/.claude/settings.json`, `.claude/settings.local.json`), also where the entry has none.'));
+    assert.ok(readme.includes(`\`${ADD.replace(/#\S+ --scope project$/, '#<new ref> --scope <scope>')}\` and \`claude plugin update ${MARKETPLACE.plugin} --scope <scope>\`.`));
     assert.ok(readme.includes('Set the `ref` of step 2 in the source of that entry'));
   });
 
