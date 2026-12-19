@@ -1,7 +1,8 @@
 # Superflow 1.0 handoff
 
-Updated 2026-12-18, end of the stage E session: Superflow 1.0.0 is released. Claims below were true
-at that time; re-check the repository state before acting on them.
+Updated 2026-12-19: Superflow 1.0.1 is released, and "For 1.0.2" under "Open questions" lists what the
+next version should take up. Claims below were true at the time they were written; re-check the
+repository state before acting on them.
 
 ## Done
 
@@ -192,6 +193,9 @@ at that time; re-check the repository state before acting on them.
     41ea26c (2 rounds on the release as a whole). The annotated tag `v1.0.0` points at 41ea26c, and
     the GitHub release "Superflow 1.0.0" holds the 1.0.0 entry of `CHANGELOG.md`.
   - From now on PRs go into `main`. `release/1.0` stays as it was merged.
+- 1.0.1, 2026-12-19: the guard fixes of #48 (merged 06d4b4d, 5 rounds) and the release PR #49 (merged
+  c1d56a3, 2 rounds). The annotated tag `v1.0.1` points at c1d56a3. The GitHub release holds the
+  1.0.1 entry of `CHANGELOG.md` and three more lines under "Also check".
 - Local, untracked notes (excluded through `.git/info/exclude`, never commit them):
   - `.local/superflow-1.0-brief.md`: copy of the task document (stages A to F, decisions in section 5).
   - `.local/pilot-inventory.md`: pilot project inventory for stage F.
@@ -333,6 +337,46 @@ What the pilot finds in Superflow itself goes here as a PR into `main` under the
 
 None for the user from stage E. The follow-ups below are for 1.0.x unless they say otherwise.
 
+For 1.0.2 (nothing below is started; every guard change gets a scope list and a "Not seen" list first):
+
+- The guard lets through two things that 1.0.0 refused (#48, round 5):
+  - `rg -n .env -g .env .` reads the secret. The search check leaves out every word spelled like the
+    pattern, so an option value with the same text goes unchecked too. Leave out the pattern by its
+    place in the command. `rg --ignore-file=.env .env docs` and `grep --exclude-from=.env .env f` have
+    the same cause.
+  - A credit such as "Automated run (`claude -p`)" in a commit or PR text. "run" and "call" as nouns
+    count as telling the reader to run the command.
+- PowerShell, so it matters on Windows: `Get-Content apps/*/*` reads dot files and is not refused, as in
+  1.0.0. The same holds for every file name that starts with a wildcard in a folder named with one
+  (`apps/*/*env`, `apps/*/*.local`). In Bash a leading `*` does not match dot files.
+- Four minors of the last review of #49, all about the 1.0.1 entry and the README's update steps:
+  - The pin of a project is moved under scope `project` only. Someone whose one copy is at scope `user`
+    can leave `v1.0.0` in the project's settings file, and the next person installs 1.0.0 from it. Make
+    the move of the pin a step of its own, for every project.
+  - Scope `local` has no step: `claude plugin update superflow@superflow --scope local` works.
+  - With several projects `claude plugin list` does not say which one a copy belongs to;
+    `claude plugin list --json` does (`projectPath`).
+  - Two statements are too narrow: the PowerShell gap is not only "a bare `*`" (above), and more
+    commands than `claude update` and a bare `claude mcp` need a code span (`claude install`, a bare
+    `claude plugin`).
+- Smaller guard follow-ups, with their evidence in the body of #48: `grep "--constructor=" f` makes the
+  guard throw (`values` in `parseOpts` is a plain object); a quoted `sed` or `awk` script or a
+  `Select-String` pattern that looks like a path is matched on disk; "Tested with `claude -p`" in a
+  checkbox item or right below a heading, and "thrown by", "raised by", "ignored by", "detected by"
+  before a `claude` command, are refused; `grep --context KEY .env` with BSD grep; no test pins
+  `env -vC dir grep`; the README sentence on wildcards that match `node_modules` says too much.
+
+Found in stage F (the switch of the first project). Fixed: the guard's refusal of a recursive search
+that names only files and of a text that names `CLAUDE.md` or a `claude` command (#48, in 1.0.1), the
+one slot name that every `finish` used, and the missing slot names in `night` (`CHANGELOG.md`,
+"Unreleased"). Open:
+
+- `build` gives `{slot}` the slug of the task, so a second implementer of one task (a new worktree)
+  runs `worktree.setup` with the slot of the first one. A project that ties a slot to its folder
+  refuses it, in a day session too. `night` names the folder since this fix.
+- `prove` names `proof-<n>` as the slot and leaves the folder's name open, so the same project can
+  refuse a second proof of one PR from another folder.
+
 Found in stage E:
 
 - The guard bug on `worktree.root` (first entry of the stage D list) is the first fix for 1.0.x.
@@ -428,8 +472,9 @@ found; the rest came up in the step sessions). The ones stage D closed say so; t
   stage D); integration run 3 checks the base of each task branch and the implementer flow (#40).
 - For after 1.0 (the helper refactor is out of scope): `mainCheckout` lives in `lib/night.mjs`;
   `queue.mjs` and `notify-hook.mjs` keep their own copies.
-- `worktree.teardown` stays unused (D24 defers it to 1.1), so slots that `worktree.setup` allocates
-  in night task and implementer worktrees are not torn down when the run removes them.
+- Only `night-branch.mjs finish` runs `worktree.teardown`, for its own worktree (D24 defers the rest
+  to 1.1), so slots that `worktree.setup` allocates in night task and implementer worktrees are not
+  torn down when the run removes them.
 - Implementer worktrees outside `worktree.root` (Claude Code keeps them under `.claude/worktrees`)
   cannot be removed at night; projects whose `worktree.root` is elsewhere keep them until the morning.
   The three presets set `worktree.root` to `.claude/worktrees` (5.4); a project set up without a
