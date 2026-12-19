@@ -339,13 +339,16 @@ None for the user from stage E. The follow-ups below are for 1.0.x unless they s
 
 For 1.0.2 (nothing below is started; every guard change gets a scope list and a "Not seen" list first):
 
-- The guard lets through two things that 1.0.0 refused (#48, round 5):
+- The guard lets through what 1.0.0 refused (#48, rounds 4 and 5):
   - `rg -n .env -g .env .` reads the secret. The search check leaves out every word spelled like the
     pattern, so an option value with the same text goes unchecked too. Leave out the pattern by its
     place in the command. `rg --ignore-file=.env .env docs` and `grep --exclude-from=.env .env f` have
     the same cause.
   - A credit such as "Automated run (`claude -p`)" in a commit or PR text. "run" and "call" as nouns
     count as telling the reader to run the command.
+  - `grep "--constructor=" f; cat .env` reads the secret: the option name makes the guard throw
+    (`values` in `parseOpts` is a plain object), and by day a guard that throws lets a read through.
+  - `grep --context KEY .env`: GNU grep reads nothing, BSD grep may read the file (not run).
 - PowerShell, so it matters on Windows: `Get-Content apps/*/*` reads dot files and is not refused, as in
   1.0.0. The same holds for every file name that starts with a wildcard in a folder named with one
   (`apps/*/*env`, `apps/*/*.local`). In Bash a leading `*` does not match dot files.
@@ -359,12 +362,11 @@ For 1.0.2 (nothing below is started; every guard change gets a scope list and a 
   - Two statements are too narrow: the PowerShell gap is not only "a bare `*`" (above), and more
     commands than `claude update` and a bare `claude mcp` need a code span (`claude install`, a bare
     `claude plugin`).
-- Smaller guard follow-ups, with their evidence in the body of #48: `grep "--constructor=" f` makes the
-  guard throw (`values` in `parseOpts` is a plain object); a quoted `sed` or `awk` script or a
+- Smaller guard follow-ups, with their evidence in the body of #48: a quoted `sed` or `awk` script or a
   `Select-String` pattern that looks like a path is matched on disk; "Tested with `claude -p`" in a
   checkbox item or right below a heading, and "thrown by", "raised by", "ignored by", "detected by"
-  before a `claude` command, are refused; `grep --context KEY .env` with BSD grep; no test pins
-  `env -vC dir grep`; the README sentence on wildcards that match `node_modules` says too much.
+  before a `claude` command, are refused; no test pins `env -vC dir grep`; the README sentence on
+  wildcards that match `node_modules` says too much.
 
 Found in stage F (the switch of the first project). Fixed: the guard's refusal of a recursive search
 that names only files and of a text that names `CLAUDE.md` or a `claude` command (#48, in 1.0.1), the

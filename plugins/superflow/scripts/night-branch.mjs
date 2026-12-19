@@ -18,11 +18,11 @@
 // whose base is the live night branch. It never merges into the target or a protected branch, never
 // rebases, never resolves a conflict and never force-pushes.
 
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runGate as defaultRunGate } from './gate.mjs';
+import { killTree, runGate as defaultRunGate } from './gate.mjs';
 import { anyGlob, defaultExec, loadConfig, nightTarget, normalizePath } from './lib/config.mjs';
 import { isMain } from './lib/hook.mjs';
 import { commonGitDir, mainCheckout, markerPath, readMarker, withMarkerLock, writeMarker } from './lib/night.mjs';
@@ -106,6 +106,7 @@ function resolveCtx(ctx = {}) {
     exec: ctx.exec ?? quietExec,
     now: ctx.now ?? Date.now(),
     runGate: ctx.runGate ?? defaultRunGate,
+    teardownMs: ctx.teardownMs ?? 5 * 60 * 1000,
     release: ctx.release ?? ((c, runId) => defaultRelease({ cwd: c.main, runId })),
     log: ctx.log ?? ((line) => console.error(line)),
     tmpdir: ctx.tmpdir ?? os.tmpdir(),
@@ -637,8 +638,10 @@ export function body(ctx) {
 /**
  * Runs worktree.setup or worktree.teardown in the finish worktree. Its slot is the folder's name, so
  * every night has its own: a setup may tie a slot to the folder it ran in. A failure is only logged.
+ * After `ms` it is stopped, on Windows with everything it started: a child left there would hold the
+ * folder.
  */
-function runSlotCommand(c, key, dir, minutes) {
+async function runSlotCommand(c, key, dir, ms) {
   const cmd = c.config.worktree?.[key];
   if (!cmd) return;
   const slot = path.basename(dir).replace(/[^\w.-]+/g, '-');
@@ -647,13 +650,48 @@ function runSlotCommand(c, key, dir, minutes) {
     .replaceAll('{slot}', slot)
     .replace(/(["'])\{path\}\1/g, (m, q) => `${q}${dir}${q}`)
     .replaceAll('{path}', `"${dir}"`);
-  const r = spawnSync(line, { cwd: dir, shell: true, stdio: 'ignore', timeout: minutes * 60 * 1000, windowsHide: true });
-  if (r.status !== 0) c.log(`night-branch: worktree.${key} exited ${r.status ?? 'without a code'} for slot ${slot} in ${dir}`);
+  const problem = await new Promise((resolve) => {
+    const child = spawn(line, { cwd: dir, shell: true, stdio: 'ignore', windowsHide: true });
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      if (process.platform !== 'win32' || !killTree(child.pid)) child.kill('SIGKILL');
+    }, ms);
+    const end = (text) => {
+      clearTimeout(timer);
+      resolve(text);
+    };
+    child.on('error', (err) => end(`did not start (${err.message})`));
+    child.on('exit', (code) => end(late ? `ran longer than ${Math.round(ms / 1000)} s and was stopped` : code === 0 ? null : `exited ${code ?? 'without a code'}`));
+  }).catch((err) => `did not start (${err.message})`);
+  if (problem) c.log(`night-branch: worktree.${key} ${problem} for slot ${slot} in ${dir}`);
 }
 
 /** Gives back what worktree.setup took for the slot. Runs while the worktree is still there: a teardown may read it. */
-function tearDown(c, dir) {
-  if (c.config.worktree?.setup) runSlotCommand(c, 'teardown', dir, 5);
+async function tearDown(c, dir) {
+  if (c.config.worktree?.setup) await runSlotCommand(c, 'teardown', dir, c.teardownMs);
+}
+
+/** Whether `git worktree remove` takes the worktree without --force: nothing changed or untracked, no submodule checked out. */
+function isClean(c, dir) {
+  if (!fs.existsSync(dir)) return true;
+  try {
+    if (git(c, ['status', '--porcelain', '--ignore-submodules=none'], dir)) return false;
+    return !git(c, ['ls-files', '--stage', '-z'], dir).split('\0').some((l) => l.startsWith('160000 ') && fs.existsSync(path.join(dir, l.slice(l.indexOf('\t') + 1), '.git')));
+  } catch {
+    return false;
+  }
+}
+
+/** Removes the finish worktree with whatever is in it. */
+function dropWorktree(c, dir) {
+  try {
+    // git refuses an emptied folder (a teardown that removed the worktree) but takes a missing one.
+    fs.rmdirSync(dir);
+  } catch {
+    // not empty, or gone
+  }
+  gitOk(c, ['worktree', 'remove', '--force', dir]);
 }
 
 export async function finish(ctx) {
@@ -672,6 +710,20 @@ export async function finish(ctx) {
       if (s.nightBranch && s.nightBranch !== night) refuse(`the run state now belongs to ${s.nightBranch}; ${night} is not finished over it`);
       return fn(s);
     });
+  const dir = path.join(worktreeRoot(c), `night-finish-${night.replace(/[\\/]/g, '-')}`);
+  // A worktree left by an interrupted finish: its slot is given back, and it is removed if it was
+  // clean before that (the teardown may leave files of its own). Returns why it stays, or null.
+  const clearLeft = async () => {
+    if (!worktreeAt(c, dir)) return null;
+    const clean = isClean(c, dir);
+    await tearDown(c, dir);
+    const left = `the finish worktree ${dir} from an earlier call`;
+    if (!clean) return `${left} has changes or submodules; look at it and remove it by hand`;
+    dropWorktree(c, dir);
+    // An empty folder that a program still holds is no obstacle for the next worktree.
+    const free = !worktreeAt(c, dir) && (!fs.existsSync(dir) || !fs.readdirSync(dir).length);
+    return free ? null : `${left} could not be removed (a program may still use it); remove it by hand`;
+  };
   const releaseAndClose = () => {
     // Only the marker of this night: a fresh marker of a later run (no branch yet) is not touched.
     if (marker?.branch === night) c.release(c, marker.runId);
@@ -679,6 +731,12 @@ export async function finish(ctx) {
       s.finish = { ...(s.finish ?? {}), released: true, done: true };
       return s;
     });
+  };
+  // Before a return that makes no worktree: no later call comes back to a leftover one.
+  const closeWithoutGate = async () => {
+    const kept = await clearLeft();
+    if (kept) c.log(`night-branch: ${kept}`);
+    return releaseAndClose();
   };
 
   // A final PR a human already merged or closed (a finish that stopped before its release): only the
@@ -689,7 +747,7 @@ export async function finish(ctx) {
       own((s) => {
         s.finalPr = { ...s.finalPr, state: pr.state.toLowerCase() };
       });
-      const done = releaseAndClose();
+      const done = await closeWithoutGate();
       return { done: true, already: false, night, target, finish: done.finish, finalPr: done.finalPr };
     }
   }
@@ -704,14 +762,11 @@ export async function finish(ctx) {
       s.finish = { ...(s.finish ?? {}), empty: true };
       s.finalPr = s.finalPr ?? null;
     });
-    const done = releaseAndClose();
+    const done = await closeWithoutGate();
     return { done: true, already: false, empty: true, night, target, finish: done.finish, finalPr: null };
   }
-  const dir = path.join(worktreeRoot(c), `night-finish-${night.replace(/[\\/]/g, '-')}`);
-  // A worktree left by an interrupted finish is removed only when clean (no --force), its slot first.
-  const left = worktreeAt(c, dir);
-  if (left) tearDown(c, dir);
-  if (left && !gitOk(c, ['worktree', 'remove', dir])) refuse(`the finish worktree ${dir} from an earlier call has changes or submodules; look at it and remove it by hand, then run finish again`);
+  const kept = await clearLeft();
+  if (kept) refuse(`${kept}, then run finish again`);
   git(c, ['worktree', 'add', '--detach', dir, `refs/remotes/${c.remote}/${night}`]);
   const bodyFile = path.join(c.tmpdir, `superflow-night-body-${process.pid}-${Date.now()}.md`);
   let setUp = false;
@@ -757,7 +812,7 @@ export async function finish(ctx) {
     const head = git(c, ['rev-parse', 'HEAD'], dir);
     if (state.finish?.gate?.head !== head) {
       setUp = true;
-      runSlotCommand(c, 'setup', dir, 30);
+      await runSlotCommand(c, 'setup', dir, 30 * 60 * 1000);
       const t0 = Date.now();
       const code = await c.runGate({ tier: 'T3', base: `${c.remote}/${target}`, postStatus: true }, { cwd: dir, log: c.log });
       const seconds = Math.round((Date.now() - t0) / 1000);
@@ -823,8 +878,8 @@ export async function finish(ctx) {
     });
   } finally {
     fs.rmSync(bodyFile, { force: true });
-    if (setUp) tearDown(c, dir);
-    gitOk(c, ['worktree', 'remove', '--force', dir]);
+    if (setUp) await tearDown(c, dir);
+    dropWorktree(c, dir);
   }
 
   // 4. Release this run's marker (sleep lock and marker), then mark the finish done.
