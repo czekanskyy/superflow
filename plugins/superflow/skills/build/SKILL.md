@@ -57,8 +57,8 @@ their environment and need it to run `config.mjs` and `risk.mjs`.
    diff and the pull request, and never merge it yourself (step 9).
 4. Create the branch from `<remote>/<base>`: `git branch <branch> <remote>/<base>`.
 5. The implementer runs with `isolation: worktree`, so it gets its own checkout. Tell it the branch to
-   switch to. If `worktree.setup` is set, tell it to run it (with `{slot}` = the slug and `{path}` =
-   its worktree path) before anything else.
+   switch to. If `worktree.setup` is set, tell it to run it (with `{slot}` = the folder name of its own
+   worktree and `{path}` = that worktree's path) before anything else.
 
 ## 3. Implement
 

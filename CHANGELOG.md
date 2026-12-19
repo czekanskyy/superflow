@@ -16,6 +16,15 @@ Night mode.
 - `night` names the slot for `worktree.setup` in both places it runs: the task worktree and the
   implementer's worktree each use their own folder's name.
 
+Worktrees by day.
+
+- `build` and `prove` name the slot for `worktree.setup` after the worktree's folder too. `build` gave the
+  slug of the task and `prove` gave `proof-<n>`, so a project that ties a slot to its folder refused the second
+  implementer of a task, or a second proof from another folder. Your setup now gets folder names such as
+  `agent-a1b2c3` by day, one per worktree, and Superflow does not give these slots back yet.
+- A `worktree.teardown` should check `{path}` before it drops anything: two clones can give one slot name.
+  The schema says so, and the example passes `--path {path}`.
+
 ## 1.0.1
 
 Fixes of the Bash and PowerShell guard only. Please update from 1.0.0: its guard lets some
