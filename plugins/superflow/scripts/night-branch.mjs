@@ -672,11 +672,14 @@ async function tearDown(c, dir) {
   if (c.config.worktree?.setup) await runSlotCommand(c, 'teardown', dir, c.teardownMs);
 }
 
-/** Whether `git worktree remove` takes the worktree without --force: nothing changed or untracked, no submodule checked out. */
+/**
+ * Whether nothing in the worktree is work: nothing changed or untracked (whatever the user's git hides
+ * from status), no submodule checked out. The same question `git worktree remove` asks without --force.
+ */
 function isClean(c, dir) {
   if (!fs.existsSync(dir)) return true;
   try {
-    if (git(c, ['status', '--porcelain', '--ignore-submodules=none'], dir)) return false;
+    if (git(c, ['status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none'], dir)) return false;
     return !git(c, ['ls-files', '--stage', '-z'], dir).split('\0').some((l) => l.startsWith('160000 ') && fs.existsSync(path.join(dir, l.slice(l.indexOf('\t') + 1), '.git')));
   } catch {
     return false;

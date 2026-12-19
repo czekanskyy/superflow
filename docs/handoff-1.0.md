@@ -349,6 +349,21 @@ For 1.0.2 (nothing below is started; every guard change gets a scope list and a 
   - `grep "--constructor=" f; cat .env` reads the secret: the option name makes the guard throw
     (`values` in `parseOpts` is a plain object), and by day a guard that throws lets a read through.
   - `grep --context KEY .env`: GNU grep reads nothing, BSD grep may read the file (not run).
+- `night-branch.mjs finish` and the worktree a cut-off call left behind (#50, round 2; all rare, rated
+  minor). The first two can lose work that `main` kept before #50: fix them before 1.0.2 is released.
+  - When no new worktree is needed (the final pull request is merged or closed, or the target holds the
+    night branch), a clean leftover worktree is removed although its detached HEAD may hold commits that
+    are in no branch. Give the slot back there and leave the folder, or check
+    `git rev-list -1 HEAD --not --branches --remotes` first.
+  - The teardown also runs in a leftover worktree with changes, so one that deletes files takes them
+    along. Skip it there and name the slot in the message.
+  - Two clones that run a night of the same date use the same slot name, and `finish` runs the teardown
+    also after its own setup was refused. A teardown that looks only at `{slot}` then drops the slot of
+    the other clone. Say in the schema and in `examples/workflow.example.json` that it should check
+    `{path}`, or skip the teardown after a failed setup.
+  - A `finish` killed during a teardown that had already written a file: the next call refuses with "has
+    changes" and waits for a human.
+  - No test pins the message for a leftover folder that a program holds, nor the 30 and 5 minute limits.
 - PowerShell, so it matters on Windows: `Get-Content apps/*/*` reads dot files and is not refused, as in
   1.0.0. The same holds for every file name that starts with a wildcard in a folder named with one
   (`apps/*/*env`, `apps/*/*.local`). In Bash a leading `*` does not match dot files.

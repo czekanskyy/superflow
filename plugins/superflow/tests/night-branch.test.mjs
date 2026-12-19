@@ -1259,7 +1259,11 @@ describe('finish (criterion 21, safety)', () => {
         git(env.root, 'fetch', '-q', 'origin');
         git(env.root, 'worktree', 'add', '-q', '--detach', dir, sha);
         slots.hold(SLOT, dir);
-        if (dirty) fs.writeFileSync(path.join(dir, 'notes.txt'), 'by hand\n');
+        if (dirty) {
+          fs.writeFileSync(path.join(dir, 'notes.txt'), 'by hand\n');
+          // A user's git may hide untracked files from status; they are work all the same.
+          git(env.root, 'config', 'status.showUntrackedFiles', 'no');
+        }
         if (how.startsWith('its final PR')) {
           ghWrite(env, (s) => {
             s.prs.push({ number: 50, url: 'u50', baseRefName: 'dev', headRefName: `night/${DATE}`, state: how.endsWith('merged') ? 'MERGED' : 'CLOSED', isDraft: false });
