@@ -339,30 +339,33 @@ None for the user from stage E. The follow-ups below are for 1.0.x unless they s
 
 Taken up for 1.0.2, each with its scope, its "Not seen" list and its rounds in the PR body:
 
+- #50, night mode: `finish` gives its worktree a slot of its own and tears it down, and `night` names the
+  slot in both places.
 - #51, the guard: the pattern of a search is left out by its place in the command, lists keyed by command
   text have no prototype, PowerShell wildcards match dot files, and "Automated run (`claude -p`)" is
   refused again.
 - #53, the guard: `worktree.root` resolves against the main checkout as well.
 - #52: `build` and `prove` name the slot after the worktree's folder, and the schema and the example tell a
   teardown to check `{path}`.
-- #54, docs only: the update steps of the README and of the 1.0.1 entry (every project's
-  pin, scope `local`, `claude plugin list --json`), and two statements of that entry that were too narrow.
+- #54, docs only: the update steps of the README and of the 1.0.1 entry (one pair of commands
+  for every scope, after the `ref` in every settings file), and two statements of that entry that were too narrow.
 
 For a later version (nothing below is started; every guard change gets a scope list and a "Not seen" list
 first):
 
 - **First: the guard does not see a PowerShell command behind an assignment.** `$x = git push origin main`,
   `$r = gh pr merge 5 --merge`, `$null = Remove-Item -Recurse -Force <path>` and `$x = Get-Content .env` pass,
-  by day and in a night run, and so do the same commands in `try { }`, `@( )`, `ForEach-Object { }`, after
-  `return` and in `foreach ($l in Get-Content .env)`. Without these words each of them is judged as usual, and
-  `$x = (Get-Content .env)`, `$x = & cat .env`, `if` and the body of `foreach` are seen too. The same in 1.0.0
+  by day and in a night run. So do the same commands in other places, for example in `try { }`, `finally { }`,
+  `switch`, `function f { }`, `@( )` and `ForEach-Object { }`, after `return`, in `if ($x = Get-Content .env)` and in
+  `foreach ($l in Get-Content .env)`. On their own each of them is judged as usual, and `$x = (Get-Content .env)`,
+  `$x = & cat .env` and the bodies of `if` and `foreach` are seen too. The same in 1.0.0
   and 1.0.1, and not named in the README. Found in the fifth review of #51, measured with `evaluateBash`.
 - The guard, reads of secret files:
-  - PowerShell, other ways to write a path behind two wildcards: `\\.\C:\...`, `//?/C:/...`,
-    `Microsoft.PowerShell.Core\FileSystem::C:/...`, and `. cat apps/*/*env`.
+  - PowerShell, other ways to write a path with one wildcard or more: `//?/C:/.../*env` and
+    `Microsoft.PowerShell.Core\FileSystem::C:/.../*env` pass. So does `. cat apps/*/*env`, with two.
   - PowerShell forms that pass with one wildcard and with two: a wildcard right behind the drive
     (`C:*/web/*env`), a path after `Push-Location` (after `cd` it is followed), and
-    `Get-Content (Resolve-Path apps/web/*)`.
+    `Get-Content (Resolve-Path apps/web/*)`. The last one passes without a wildcard too.
   - PowerShell: `-Filter`, `-Include` and `-Exclude` are not read, so `Copy-Item apps/*/* out -Filter *.tsx` is
     refused when a secret lies there. The form with one wildcard was refused before #51 too.
   - `rg KEY -gapps/web/.env`: the value attached to the short option is not seen, while `-g apps/web/.env` is.

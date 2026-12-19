@@ -55,39 +55,27 @@ commands read a secret file, above all in two cases.
   matches. Still open in 1.0.1: in PowerShell a `*`, also as a part of a name, matches names that start
   with a dot, and `Get-Content apps/*/*` or `Get-Content apps/*/*env` is not refused for them.
 
-To update, run `claude plugin list`. It names the scope of every copy of Superflow on your machine, and each
-copy needs its own update:
+If your only copy is at scope `user` and no settings file gives the marketplace a `ref` (the README's "Install"), run:
 
-- Every project whose `.claude/settings.json` names `v1.0.0`: set that `ref` to `v1.0.1`, also when your own copy is
-  at scope `user`. Otherwise the next person who installs from it gets 1.0.0.
-- Scope `project`: after that, everyone runs once in the project folder (if your user settings name the
-  marketplace too, first set the same `ref` there, also when that entry has none):
+```text
+claude plugin marketplace update superflow
+claude plugin update superflow@superflow --scope user
+```
 
-  ```text
-  claude plugin marketplace add czekanskyy/superflow#v1.0.1 --scope project
-  claude plugin update superflow@superflow --scope project
-  ```
+Otherwise:
 
-- Scope `user`: if your user settings name the marketplace with a `ref`, move that `ref` to `v1.0.1`. Then run:
+1. Set the `ref` to `v1.0.1` in every settings file that names the marketplace, also where the entry has none:
+   `.claude/settings.json` and `.claude/settings.local.json` of each project, and `~/.claude/settings.json`. Do it in
+   the first one also when you use a copy of your own in that project: the next person installs what it says.
+2. Run `claude plugin list`. For every copy of Superflow on it, run these two commands with the scope of that copy
+   (`project`, `user` or `local`), in the folder of its project (`claude plugin list --json` names it, `projectPath`):
 
-  ```text
-  claude plugin marketplace add czekanskyy/superflow#v1.0.1 --scope user
-  claude plugin update superflow@superflow --scope user
-  ```
+   ```text
+   claude plugin marketplace add czekanskyy/superflow#v1.0.1 --scope <scope>
+   claude plugin update superflow@superflow --scope <scope>
+   ```
 
-- Scope `user`, when your user settings name the marketplace without a `ref`, instead:
-
-  ```text
-  claude plugin marketplace update superflow
-  claude plugin update superflow@superflow --scope user
-  ```
-
-- Scope `local`: as scope `project`, with `--scope local` in the second command. In a project that does not name
-  Superflow itself, the first command is the one of scope `user`, run in the project folder: the one of scope
-  `project` would write a shared settings file.
-
-Run `claude plugin list` again: no copy may say 1.0.0. With several projects, `claude plugin list --json` shows
-which one a copy belongs to (`projectPath`). Then start a new session.
+Run `claude plugin list` again: no copy may say 1.0.0. Then start a new session.
 
 False refusals that are gone:
 
