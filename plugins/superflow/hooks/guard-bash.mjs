@@ -1150,7 +1150,7 @@ function expandArgGlob(arg, cwd) {
   }
   const fits = globName(pat);
   try {
-    const names = fs.readdirSync(toAbsolute(dirPart, cwd)).filter((n) => fits(n) && !(n.startsWith('.') && /^\[[!^]/.test(pat)));
+    const names = fs.readdirSync(toAbsolute(dirPart, cwd)).filter((n) => fits(n) && !(n.startsWith('.') && /^\[(?![^\]!^]*\.)/.test(pat)));
     return [arg, ...names.map((n) => (slash >= 0 ? `${dirPart}/${n}` : n))];
   } catch {
     return [arg];
@@ -1206,12 +1206,15 @@ const RG_OPTS = {
 };
 
 /**
- * True when the shell may turn the word into several, or into none: outside quotes it holds a
+ * True when the shell may turn the word into several, into none, or into an option (a variable the
+ * command sets to one): outside quotes it holds a
  * variable, a command substitution, a brace list, or a glob that matches something in cwd. Inside
  * quotes only "$@" and "${list[@]}" do. PowerShell drops the quotes, and the grep of Git for Windows
  * then expands braces and globs itself.
  */
-function maySplit(word, raw, cwd, ps) {
+function maySplit(word, raw, { cwd, text }, ps) {
+  const lead = /^\$\{?(\w+)/.exec(word)?.[1];
+  if (lead && new RegExp(`\\b${lead}=["']?-`).test(text)) return true;
   const bare = ps ? word : raw.replace(/\\[\s\S]|'[^']*'|"(?:[^"\\]|\\[\s\S])*"/g, (q) => /^".*\$(?:@|\{(?:@|\w+\[@))/s.exec(q) ? '$@' : '');
   if (ps && /^@\w/.test(raw)) return true;
   if (/\$[\w{(@*#?!$-]|`/.test(bare)) return true;
@@ -1222,18 +1225,19 @@ function maySplit(word, raw, cwd, ps) {
 }
 
 /**
- * The path arguments of a grep or rg command without its pattern, or null when the guard cannot tell
- * them apart: an option it does not know, a pattern or value that may be more words than one, a
+ * The patterns and the path arguments of a grep or rg command, or null when the guard cannot tell them
+ * apart: an option it does not know, a pattern or value that may be more words than one, a
  * variable that makes grep read its words in another way, or a folder it does not know (cwdLost, env -C).
  */
-function searchPaths(o, spec, cmd, ctx, state) {
+function searchWords(o, spec, cmd, ctx, state) {
   if (cmd.fromXargs || state.cwdLost || cmd.chdir !== undefined || cmd.envSplit || cmd.envOptions) return null;
   if (['POSIXLY_CORRECT', 'GREP_OPTIONS'].some((n) => (cmd.envAssignments?.[n] ?? ctx.env?.[n]) !== undefined)) return null;
   const known = (n) => (n.length === 1 ? spec.short.includes(n) || spec.shortFlags.includes(n) : spec.long.includes(n) || spec.longFlags.includes(n));
   if (![...o.flags].every(known)) return null;
-  const paths = ['e', 'regexp', 'f', 'file'].some((n) => o.flags.has(n)) ? o.pos : o.pos.slice(1);
-  if (cmd.argv.some((a, k) => k > 0 && !paths.includes(a) && maySplit(a, cmd.rawArgv[k], state.cwd, cmd.dialect === 'powershell'))) return null;
-  return paths;
+  const given = ['e', 'regexp', 'f', 'file'].some((n) => o.flags.has(n));
+  const paths = given ? o.pos : o.pos.slice(1);
+  if (cmd.argv.some((a, k) => k > 0 && !paths.includes(a) && maySplit(a, cmd.rawArgv[k], state, cmd.dialect === 'powershell'))) return null;
+  return { paths, patterns: given ? [...(o.values.e ?? []), ...(o.values.regexp ?? [])] : o.pos.slice(0, 1) };
 }
 
 /** True for a folder, false for a file, null when nothing is there. */
@@ -1375,8 +1379,12 @@ function evalSecrets(cmd, ctx, state, out) {
     }
   }
   const isSearch = b === 'rg' || b === 'grep' || b === 'egrep' || b === 'fgrep';
+  const spec = b === 'rg' ? RG_OPTS : GREP_OPTS;
+  const o = isSearch ? parseOpts(cmd.argv.slice(1), spec) : null;
+  const words = isSearch ? searchWords(o, spec, cmd, ctx, state) : null;
   if (READERS.has(b)) {
     for (const a of pathArgs(cmd.argv)) {
+      if (words?.patterns.includes(a) && !words.paths.includes(a)) continue;
       const hit = secretHit(a, ctx, state.cwd);
       if (hit) {
         deny(hit);
@@ -1387,10 +1395,8 @@ function evalSecrets(cmd, ctx, state, out) {
   // Recursive search that reads hidden or ignored files.
   if (isSearch) {
     const args = cmd.argv.slice(1);
-    const spec = b === 'rg' ? RG_OPTS : GREP_OPTS;
-    const o = parseOpts(args, spec);
     // -f.env: pathArgs does not see a value attached to a short option.
-    const listed = (o.values.f ?? []).map((v) => v && secretHit(v, ctx, state.cwd)).find(Boolean);
+    const listed = [...(o.values.f ?? []), ...(o.values.file ?? [])].map((v) => v && secretHit(v, ctx, state.cwd)).find(Boolean);
     if (listed) deny(listed);
     let reads = false;
     if (b === 'rg') {
@@ -1404,7 +1410,7 @@ function evalSecrets(cmd, ctx, state, out) {
     }
     if (reads) {
       // Each path by the folders it reads; without a path, the current folder.
-      const paths = searchPaths(o, spec, cmd, ctx, state);
+      const paths = words?.paths;
       const places = (paths ?? []).map((p) => ({ name: p, ...searchedDirs(p, state.cwd) }));
       const placed = paths && places.every((p) => p.placed);
       // What the guard cannot place: any word that is a folder may be searched, and without one the current folder.

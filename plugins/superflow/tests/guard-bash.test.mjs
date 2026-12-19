@@ -1478,6 +1478,39 @@ describe('a recursive search reads the paths it names, and the current folder on
       'cat **/key.*',
     ]) test(`allowed: ${c}`, () => assert.equal(run(c), 'allow'));
   });
+  describe('the pattern of a search is no path, also when it reads like a secret file', () => {
+    for (const c of [
+      "grep -n '[[:alnum:]]*' README.md",
+      // ... also next to a secret file that is not hidden
+      "cd infra/prod && grep -n '[[:alnum:]]*' main.tf",
+      'grep -n "\\.env" README.md',
+      'grep -rn "\\.env" docs',
+      'grep -rn .env docs',
+      'ls -a | grep .env',
+      'grep -e .env README.md',
+      'grep --regexp=.env README.md',
+      'rg "\\.pem" docs',
+      'cat [[:alnum:]]*.md',
+      'for w in a b; do grep -rn "$w" docs/map.md; done',
+    ]) test(`allowed: ${c}`, () => assert.equal(run(c), 'allow'));
+    for (const c of [
+      'grep x .env',
+      'grep .env .env',
+      'grep -e x .env',
+      'grep -f .env README.md',
+      'grep --file .env README.md',
+      'grep -n .env -e x',
+      'grep -e .env --file .env README.md',
+      'grep --unknown x .env',
+      'grep .en* README.md',
+      'ls | xargs grep .env',
+      'cat .env | grep x',
+      'cat [.]env',
+      // a variable that holds an option moves the pattern by one word
+      'o=-e; grep -rn "$o" README.md',
+      "o='-e'; grep -rn \"${o}\" README.md",
+    ]) test(`denied: ${c}`, () => assert.equal(run(c), 'deny'));
+  });
   test('a wildcard that matches node_modules does not scan it', () => {
     const deps = fakeRepo('superflow-search-deps-');
     for (const f of ['node_modules/pkg/key.pem', 'src/a.ts']) {
