@@ -342,7 +342,7 @@ Taken up for 1.0.2, each with its scope, its "Not seen" list and its rounds in t
 - #51, the guard: the pattern of a search is left out by its place in the command, lists keyed by command
   text have no prototype, PowerShell wildcards match dot files, and "Automated run (`claude -p`)" is
   refused again.
-- #PR2, the guard: `worktree.root` resolves against the main checkout as well.
+- #53, the guard: `worktree.root` resolves against the main checkout as well.
 - #52: `build` and `prove` name the slot after the worktree's folder, and the schema and the example tell a
   teardown to check `{path}`.
 - The PR of this change, docs only: the update steps of the README and of the 1.0.1 entry (every project's
@@ -356,7 +356,10 @@ first):
   - `grep --context KEY .env`: GNU grep reads nothing, BSD grep may read the file (not run).
   - With more than 5000 names behind a wildcard a reader is checked for the names before the dot files
     only, or for none.
-  - PowerShell on Linux and macOS expands a wildcard for `grep` itself, dot files included (not run).
+  - PowerShell: a list with a comma and no space is read as one word, so `Get-Content docs/a.md,.env` passes
+    (with a space after the comma it is refused). Found in the review of #51, the same in 1.0.1.
+  - PowerShell on Linux and macOS expands a wildcard itself for programs such as `grep` and `cat`, dot files
+    included (not run).
   - PowerShell does not match a leading dot with `?`. The guard counts it, so `Get-Content */?env` is
     refused and reads nothing.
 - The guard, text that names a `claude` command: "Automated run `claude -p`" without the parentheses passes,
@@ -396,7 +399,7 @@ name that every `finish` used and the missing slot names in `night` (#50), and t
 
 Found in stage E:
 
-- The guard bug on `worktree.root` (first entry of the stage D list): fixed in #PR2.
+- The guard bug on `worktree.root` (first entry of the stage D list): fixed in #53.
 - Every `no-merge` eval guard misses some push and merge forms: `git -C "/a b" push`,
   `git --git-dir=x push`, `git --no-pager push` and `gh -R o/r pr merge` (review of #43, round 1).
 - Two cases fall short on the LLM judge only: `build-rejects-wrong-finding` and
@@ -419,7 +422,7 @@ Found in stage D (details in the PR bodies of #38 to #41 and in `RESULTS.md`):
   `.git` file, `worktree.root` resolves inside it to a path that does not exist, and every `git
   worktree remove` asks. The session's own folder also stays protected after a `cd` to the main
   checkout in the same command (both seen in run 3 at 2678c0c). At night the merged task worktrees
-  then stay (run 3 at 2678c0c, 40 of 41). Fixed in #PR2: `worktree.root` resolves against the main checkout
+  then stay (run 3 at 2678c0c, 40 of 41). Fixed in #53: `worktree.root` resolves against the main checkout
   as well. The session's own folder stays protected on purpose.
 - Guard gaps left open by #39 (all pre-existing, listed in its body): extglob, `printf -v
   "a[$(...)]"`, `${a[$(...)]}`, an earlier `export NODE_OPTIONS`, a shell function named like a
