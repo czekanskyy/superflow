@@ -4,14 +4,15 @@
 
 Night mode.
 
-- `night-branch.mjs finish` runs `worktree.setup` with a slot name of its own for every night (the
-  name of its worktree's folder, `night-finish-<night branch>`) instead of one fixed `night-finish`,
-  and runs `worktree.teardown` for it before it removes the worktree, also for one that a cut-off
-  `finish` left behind, unless that one has changes: then nothing runs there, and the log names the
-  folder and its slot. A project whose setup ties a slot to its folder refused the fixed name on the
-  second night, so the last gate ran in a worktree that was not set up. A slot `night-finish` left by
-  1.0.0 or 1.0.1 is yours to tear down once. If your setup takes something that stays (a database, a
-  port), set `worktree.teardown` too: without it every night now leaves its own slot.
+- `night-branch.mjs finish` runs `worktree.setup` with a slot name of its own for every night (the name
+  of its worktree's folder, `night-finish-<night branch>`) instead of one fixed `night-finish`, and
+  runs `worktree.teardown` for it before it removes the worktree, also for one that a cut-off `finish`
+  left behind, unless that one has changes or a lock, or git cannot read it: then nothing runs there,
+  and the message names the folder and its slot. A project whose setup ties a slot to its folder
+  refused the fixed name on the second night, so the last gate ran in a worktree that was not set up. A
+  slot `night-finish` left by 1.0.0 or 1.0.1 is yours to tear down once. If your setup takes something
+  that stays (a database, a port), set `worktree.teardown` too: without it every night now leaves its
+  own slot.
 - `night` names the slot for `worktree.setup` in both places it runs: the task worktree and the
   implementer's worktree each use their own folder's name.
 

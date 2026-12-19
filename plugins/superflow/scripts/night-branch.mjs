@@ -641,7 +641,8 @@ const slotOf = (dir) => path.basename(dir).replace(/[^\w.-]+/g, '-');
 /**
  * Runs worktree.setup or worktree.teardown in the finish worktree. A failure is only logged.
  * After `ms` it is stopped with everything it started (its own process group on POSIX): a child that
- * goes on would hold the folder, or clean up in the worktree and the slot made after it.
+ * goes on would hold the folder, or clean up in the worktree and the slot made after it. For the same
+ * reason a signal that ends finish is passed on: the terminal's Ctrl-C does not reach that group.
  */
 async function runSlotCommand(c, key, dir, ms) {
   const cmd = c.config.worktree?.[key];
@@ -653,7 +654,16 @@ async function runSlotCommand(c, key, dir, ms) {
     .replace(/(["'])\{path\}\1/g, (m, q) => `${q}${dir}${q}`)
     .replaceAll('{path}', `"${dir}"`);
   const problem = await new Promise((resolve) => {
-    const child = spawn(line, { cwd: dir, shell: true, stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32' });
+    const group = process.platform !== 'win32';
+    const child = spawn(line, { cwd: dir, shell: true, stdio: 'ignore', windowsHide: true, detached: group });
+    const signals = group ? ['SIGINT', 'SIGTERM', 'SIGHUP'] : [];
+    const onSignal = (sig) => {
+      for (const name of signals) process.off(name, onSignal);
+      killTree(child.pid, { signal: sig });
+      // Without the handler the signal ends finish as it does at any other moment.
+      process.kill(process.pid, sig);
+    };
+    for (const name of signals) process.on(name, onSignal);
     let late = false;
     const timer = setTimeout(() => {
       late = true;
@@ -661,6 +671,7 @@ async function runSlotCommand(c, key, dir, ms) {
     }, ms);
     const end = (text) => {
       clearTimeout(timer);
+      for (const name of signals) process.off(name, onSignal);
       resolve(text);
     };
     child.on('error', (err) => end(`did not start (${err.message})`));
@@ -676,11 +687,15 @@ async function tearDown(c, dir) {
 
 /**
  * Whether nothing in the worktree is work: nothing changed or untracked (whatever the user's git hides
- * from status), no submodule checked out. The same question `git worktree remove` asks without --force.
+ * from status), no submodule checked out, no lock. What `git worktree remove` asks without --force.
  */
 function isClean(c, dir) {
   if (!fs.existsSync(dir)) return true;
   try {
+    if (!fs.readdirSync(dir).length) return true;
+    // Without this file git answers for the repository around the folder.
+    if (!fs.statSync(path.join(dir, '.git')).isFile()) return false;
+    if (fs.existsSync(git(c, ['rev-parse', '--path-format=absolute', '--git-path', 'locked'], dir))) return false;
     if (git(c, ['status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none'], dir)) return false;
     return !git(c, ['ls-files', '--stage', '-z'], dir).split('\0').some((l) => l.startsWith('160000 ') && fs.existsSync(path.join(dir, l.slice(l.indexOf('\t') + 1), '.git')));
   } catch {
@@ -716,11 +731,11 @@ export async function finish(ctx) {
       return fn(s);
     });
   const dir = path.join(worktreeRoot(c), `night-finish-${night.replace(/[\\/]/g, '-')}`);
-  // A worktree left by an interrupted finish. With changes it is a human's to look at: nothing runs or
+  // A worktree left by an interrupted finish. Unless it is clean it is a human's to look at: nothing runs or
   // is removed there, not even the teardown, which may delete files.
   const left = `the finish worktree ${dir} from an earlier call`;
   const { setup, teardown } = c.config.worktree ?? {};
-  const changed = `${left} has changes or submodules${setup && teardown ? ` and its slot ${slotOf(dir)} is still taken` : ''}; look at it and remove it by hand`;
+  const changed = `${left} has changes or submodules, is locked, or git cannot read it${setup && teardown ? `, and its slot ${slotOf(dir)} may still be taken` : ''}; look at it and remove it by hand`;
   // Makes room for a new one. Clean is decided before the teardown, which may leave files of its own.
   const clearLeft = async () => {
     if (!worktreeAt(c, dir)) return;
