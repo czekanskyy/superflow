@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-The guard. These commands pass in 1.0.1 and are refused again, or for the first time (PowerShell):
+The guard. The first four pass in 1.0.1 and are refused again, or for the first time (PowerShell):
 
 - A search that gives an option a secret file spelled like its pattern: `rg -n .env -g .env .`,
   `rg --ignore-file=.env .env docs`. The pattern is left out of the check by its place in the command now, not
@@ -15,6 +15,9 @@ The guard. These commands pass in 1.0.1 and are refused again, or for the first 
 - A commit message or pull request text that credits a run: "Automated run (`claude -p`)". "Run", "start",
   "call", "type" and "launch" count as telling the reader to run the command only when it follows without
   parentheses ("run `claude -p`").
+- `git worktree remove` of a finished worktree no longer asks when the session stands in another task worktree
+  of the same repository: `worktree.root` is read against the main checkout there too. At night asking means
+  refusing, so the worktrees of merged tasks stayed. The folder the session stands in still asks.
 
 Night mode.
 

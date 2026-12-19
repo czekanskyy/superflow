@@ -4,10 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { evaluateBash, forbiddenText, runHook } from '../hooks/guard-bash.mjs';
-import { loadConfig, normalizePath } from '../scripts/lib/config.mjs';
+import { defaultExec, loadConfig, normalizePath } from '../scripts/lib/config.mjs';
 import { NIGHT_DENY_PREFIX, nightVerdict } from '../scripts/lib/hook.mjs';
 import { buildMarker, markerPath, writeMarker } from '../scripts/lib/night.mjs';
-import { PROJECT, configFor, exitError, fakeRepo, mockExec } from './helpers.mjs';
+import { PROJECT, configFor, exitError, fakeRepo, git, initRepo, mockExec, write } from './helpers.mjs';
 
 const root = fakeRepo();
 fs.mkdirSync(path.join(root, 'src'), { recursive: true });
@@ -2163,6 +2163,72 @@ describe('git worktree', () => {
     const v = evaluateBash('git worktree move .claude/worktrees/s1 elsewhere', { cwd: repo, config: wtCfg, exec: mockExec(), branch: 'feature/x', tmpDir: FAKE_TMP, env: {} });
     assert.equal(v.decision, 'deny');
     assert.match(v.reason, /breaks symlinked node_modules and slot bindings/);
+  });
+});
+
+describe('git worktree remove from a session that stands in a task worktree (real git)', () => {
+  const repo = initRepo('superflow-wt-main-');
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'superflow-wt-outside-'));
+  write(repo, '.gitignore', '/.claude/worktrees/\nnode_modules/\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'Start');
+  const add = (dir, scope = true) => {
+    git(repo, 'worktree', 'add', '-q', '-b', path.basename(dir), dir);
+    if (scope) fs.writeFileSync(path.join(dir, '.agent-scope'), 'run: r1\n');
+    return dir;
+  };
+  const tree = (name) => path.join(repo, '.claude', 'worktrees', name);
+  for (const name of ['merged', 'mine', 'dirty', 'other']) add(tree(name));
+  add(tree('noscope'), false);
+  for (const name of ['far', 'away']) add(path.join(outside, name));
+  fs.writeFileSync(path.join(tree('dirty'), 'notes.txt'), 'by hand\n');
+  const within = add(path.join(outside, 'far', '.claude', 'worktrees', 'within'));
+  fs.mkdirSync(path.join(tree('mine'), 'src'));
+  const at = (command, cwd, worktreeRoot = '.claude/worktrees') => {
+    const project = { ...PROJECT, worktree: { root: worktreeRoot } };
+    return evaluateBash(command, { cwd, config: loadConfig(cwd, { project }), exec: defaultExec, tmpDir: FAKE_TMP, env: process.env })?.decision ?? 'allow';
+  };
+  const slash = (p) => p.replace(/\\/g, '/');
+  test('a clean finished worktree goes without asking, as from the main checkout', () => {
+    for (const cwd of [repo, tree('mine'), path.join(tree('mine'), 'src')]) {
+      assert.equal(at(`git worktree remove "${slash(tree('merged'))}"`, cwd), 'allow', cwd);
+      assert.equal(at(`rm -rf "${slash(tree('merged'))}"`, cwd), 'allow', cwd);
+    }
+    assert.equal(at('git worktree remove ../merged', tree('mine')), 'allow');
+    assert.equal(at('cd ../../.. && git worktree remove .claude/worktrees/merged', tree('mine')), 'allow');
+  });
+  test('an absolute worktree.root and one beside the repository are read the same way', () => {
+    assert.equal(at('git worktree remove ../merged', tree('mine'), slash(tree(''))), 'allow');
+    assert.equal(at(`git worktree remove "${slash(path.join(outside, 'away'))}"`, tree('mine'), `../${path.basename(outside)}`), 'allow');
+  });
+  test('what asks from the main checkout asks here too', () => {
+    for (const cwd of [repo, tree('mine')]) {
+      for (const dir of [tree('dirty'), tree('noscope'), path.join(outside, 'away'), repo, tree('')]) {
+        assert.equal(at(`git worktree remove "${slash(dir)}"`, cwd), 'ask', `${dir} from ${cwd}`);
+      }
+    }
+  });
+  test('the folder of the session stays, also after a cd to the main checkout', () => {
+    for (const cwd of [tree('mine'), path.join(tree('mine'), 'src')]) {
+      assert.equal(at(`git worktree remove "${slash(tree('mine'))}"`, cwd), 'ask', cwd);
+      assert.equal(at(`cd "${slash(repo)}" && git worktree remove .claude/worktrees/mine`, cwd), 'ask', cwd);
+    }
+  });
+  test('worktrees that a linked checkout outside the repository keeps under its own worktree.root go as before', () => {
+    assert.equal(at(`git worktree remove "${slash(within)}"`, path.join(outside, 'far')), 'allow');
+    assert.equal(at(`git worktree remove "${slash(tree('merged'))}"`, path.join(outside, 'far')), 'allow');
+    assert.equal(at(`git worktree remove "${slash(within)}"`, repo), 'ask');
+  });
+  test('in a submodule worktree.root is read against the submodule, as before', () => {
+    const sub = fakeRepo('superflow-wt-sub-');
+    fs.mkdirSync(path.join(sub, '.git', 'modules', 'lib'), { recursive: true });
+    fs.mkdirSync(path.join(sub, 'lib', 'wt', 's1'), { recursive: true });
+    fs.writeFileSync(path.join(sub, 'lib', '.git'), 'gitdir: ../.git/modules/lib\n');
+    for (const n of ['.git', '.agent-scope']) fs.writeFileSync(path.join(sub, 'lib', 'wt', 's1', n), 'x\n');
+    const lib = path.join(sub, 'lib');
+    const list = [lib, path.join(lib, 'wt', 's1')].map((d) => `worktree ${fs.realpathSync(d)}\n`).join('\n');
+    const exec = mockExec({ 'git -C': () => '', 'git worktree list': () => list });
+    assert.equal(check('git worktree remove wt/s1', { cwd: lib, config: configFor(lib, { ...PROJECT, worktree: { root: 'wt' } }), exec }), 'allow');
   });
 });
 
