@@ -635,27 +635,29 @@ export function body(ctx) {
 // ---------------------------------------------------------------------------
 // finish
 
+/** The slot of the finish worktree is its folder's name, so every night has its own: a setup may tie a slot to the folder it ran in. */
+const slotOf = (dir) => path.basename(dir).replace(/[^\w.-]+/g, '-');
+
 /**
- * Runs worktree.setup or worktree.teardown in the finish worktree. Its slot is the folder's name, so
- * every night has its own: a setup may tie a slot to the folder it ran in. A failure is only logged.
- * After `ms` it is stopped, on Windows with everything it started: a child left there would hold the
- * folder.
+ * Runs worktree.setup or worktree.teardown in the finish worktree. A failure is only logged.
+ * After `ms` it is stopped with everything it started (its own process group on POSIX): a child that
+ * goes on would hold the folder, or clean up in the worktree and the slot made after it.
  */
 async function runSlotCommand(c, key, dir, ms) {
   const cmd = c.config.worktree?.[key];
   if (!cmd) return;
-  const slot = path.basename(dir).replace(/[^\w.-]+/g, '-');
+  const slot = slotOf(dir);
   // {path} quoted (a path with spaces), unless the command quotes it already.
   const line = cmd
     .replaceAll('{slot}', slot)
     .replace(/(["'])\{path\}\1/g, (m, q) => `${q}${dir}${q}`)
     .replaceAll('{path}', `"${dir}"`);
   const problem = await new Promise((resolve) => {
-    const child = spawn(line, { cwd: dir, shell: true, stdio: 'ignore', windowsHide: true });
+    const child = spawn(line, { cwd: dir, shell: true, stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32' });
     let late = false;
     const timer = setTimeout(() => {
       late = true;
-      if (process.platform !== 'win32' || !killTree(child.pid)) child.kill('SIGKILL');
+      if (!killTree(child.pid, { signal: 'SIGKILL' })) child.kill('SIGKILL');
     }, ms);
     const end = (text) => {
       clearTimeout(timer);
@@ -714,18 +716,20 @@ export async function finish(ctx) {
       return fn(s);
     });
   const dir = path.join(worktreeRoot(c), `night-finish-${night.replace(/[\\/]/g, '-')}`);
-  // A worktree left by an interrupted finish: its slot is given back, and it is removed if it was
-  // clean before that (the teardown may leave files of its own). Returns why it stays, or null.
+  // A worktree left by an interrupted finish. With changes it is a human's to look at: nothing runs or
+  // is removed there, not even the teardown, which may delete files.
+  const left = `the finish worktree ${dir} from an earlier call`;
+  const { setup, teardown } = c.config.worktree ?? {};
+  const changed = `${left} has changes or submodules${setup && teardown ? ` and its slot ${slotOf(dir)} is still taken` : ''}; look at it and remove it by hand`;
+  // Makes room for a new one. Clean is decided before the teardown, which may leave files of its own.
   const clearLeft = async () => {
-    if (!worktreeAt(c, dir)) return null;
-    const clean = isClean(c, dir);
+    if (!worktreeAt(c, dir)) return;
+    if (!isClean(c, dir)) refuse(`${changed}, then run finish again`);
     await tearDown(c, dir);
-    const left = `the finish worktree ${dir} from an earlier call`;
-    if (!clean) return `${left} has changes or submodules; look at it and remove it by hand`;
     dropWorktree(c, dir);
     // An empty folder that a program still holds is no obstacle for the next worktree.
     const free = !worktreeAt(c, dir) && (!fs.existsSync(dir) || !fs.readdirSync(dir).length);
-    return free ? null : `${left} could not be removed (a program may still use it); remove it by hand`;
+    if (!free) refuse(`${left} could not be removed (a program may still use it); remove it by hand, then run finish again`);
   };
   const releaseAndClose = () => {
     // Only the marker of this night: a fresh marker of a later run (no branch yet) is not touched.
@@ -735,10 +739,15 @@ export async function finish(ctx) {
       return s;
     });
   };
-  // Before a return that makes no worktree: no later call comes back to a leftover one.
+  // A return that makes no worktree gives back the slot of a leftover one, since no later call comes
+  // back to it, and leaves the folder: its HEAD may hold commits that are in no branch.
   const closeWithoutGate = async () => {
-    const kept = await clearLeft();
-    if (kept) c.log(`night-branch: ${kept}`);
+    if (worktreeAt(c, dir)) {
+      const clean = isClean(c, dir);
+      if (clean) await tearDown(c, dir);
+      // Without its folder there is nothing to look at: the teardown above could not start and said so.
+      if (fs.existsSync(dir)) c.log(`night-branch: ${clean ? `${left} is left in place; remove it by hand when you need nothing in it` : changed}`);
+    }
     return releaseAndClose();
   };
 
@@ -768,8 +777,7 @@ export async function finish(ctx) {
     const done = await closeWithoutGate();
     return { done: true, already: false, empty: true, night, target, finish: done.finish, finalPr: null };
   }
-  const kept = await clearLeft();
-  if (kept) refuse(`${kept}, then run finish again`);
+  await clearLeft();
   git(c, ['worktree', 'add', '--detach', dir, `refs/remotes/${c.remote}/${night}`]);
   const bodyFile = path.join(c.tmpdir, `superflow-night-body-${process.pid}-${Date.now()}.md`);
   let setUp = false;

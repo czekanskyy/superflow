@@ -1106,7 +1106,7 @@ describe('finish (criterion 21, safety)', () => {
    * slot from any other folder; both commands must run in the folder. `teardownDoes` is code its teardown
    * runs first. After watch(env) a teardown also logs how many pull requests there are.
    */
-  function slotProject({ teardownFails = false, teardownDoes = '', ...keys } = {}) {
+  function slotProject({ teardownFails = false, teardownDoes = '', teardownTail = '', ...keys } = {}) {
     const dir = tmp('superflow-slots-');
     const script = path.join(dir, 'slots.mjs');
     const at = (f) => JSON.stringify(path.join(dir, f));
@@ -1128,9 +1128,10 @@ describe('finish (criterion 21, safety)', () => {
     const read = (f, empty) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), 'utf8') : empty);
     const run = (what) => `node "${script.replace(/\\/g, '/')}" ${what} {slot} {path}`;
     return {
-      project: { worktree: { ...PROJECT.worktree, setup: run('setup'), teardown: run('teardown'), ...keys } },
+      project: { worktree: { ...PROJECT.worktree, setup: run('setup'), teardown: run('teardown') + teardownTail, ...keys } },
       calls: () => read('log.txt', '').split('\n').filter(Boolean),
       held: () => JSON.parse(read('slots.json', '{}')),
+      beats: () => read('beat.txt', '').length,
       watch: (env) => fs.writeFileSync(path.join(dir, 'watch.txt'), env.ghState),
       hold: (slot, folder) => fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ [slot]: folder })),
     };
@@ -1185,7 +1186,8 @@ describe('finish (criterion 21, safety)', () => {
     ['removes the worktree itself', { teardownDoes: "process.chdir('..'); for (const f of fs.readdirSync(folder)) fs.rmSync(path.join(folder, f), { recursive: true, force: true }); try { fs.rmdirSync(folder); } catch { /* Windows: the shell still stands in it */ }" }],
     ['fails', { teardownFails: true }, /worktree\.teardown exited 1 for slot/],
     // It ends by itself after a while, so a version that waits for it fails here and leaves no process behind.
-    ['hangs', { teardownDoes: 'await new Promise((done) => setTimeout(done, 12000));' }, /worktree\.teardown ran longer than \d+ s and was stopped for slot/],
+    // The tail makes a POSIX shell wait for node as a child too, instead of becoming it.
+    ['hangs', { teardownTail: ' && echo done', teardownDoes: "const beat = setInterval(() => fs.appendFileSync(path.join(path.dirname(process.argv[1]), 'beat.txt'), '.'), 50); await new Promise((done) => setTimeout(done, 12000)); clearInterval(beat);" }, /worktree\.teardown ran longer than \d+ s and was stopped for slot/],
   ]) {
     test(`a teardown that ${what} does not keep a cut-off finish from its pull request and release`, async () => {
       const slots = slotProject(opts);
@@ -1199,9 +1201,22 @@ describe('finish (criterion 21, safety)', () => {
       assert.equal(logs.length, problem ? 2 : 0, logs.join('\n'));
       for (const l of logs) assert.match(l, problem);
       assert.equal(fs.existsSync(dir), false, 'a stopped teardown holds nothing');
+      const beats = slots.beats();
+      assert.equal(beats > 0, what === 'hangs');
+      await new Promise((done) => setTimeout(done, 400));
+      assert.equal(slots.beats(), beats, 'nothing of a stopped teardown goes on');
       assert.doesNotMatch(git(env.root, 'worktree', 'list', '--porcelain'), /night-finish/);
     });
   }
+
+  test('a finish worktree git cannot read counts as one with changes', async () => {
+    const slots = slotProject();
+    const { env, sha } = finished({ project: slots.project });
+    const dir = cutOff(env, slots, sha);
+    fs.writeFileSync(git(dir, 'rev-parse', '--path-format=absolute', '--git-path', 'index').trim(), 'not an index');
+    await assert.rejects(nb.finish(ctx(env, { runGate: gateSpy(0) })), refusal(/has changes or submodules/));
+    assert.deepEqual([fs.existsSync(dir), slots.calls()], [true, []]);
+  });
 
   test('a finish worktree whose folder is gone is replaced, and one with a submodule checked out is kept and refused', async () => {
     const slots = slotProject();
@@ -1214,8 +1229,8 @@ describe('finish (criterion 21, safety)', () => {
     git(dir, '-c', 'advice.addEmbeddedRepo=false', 'add', 'sub');
     git(dir, '-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-q', '-m', 'sub');
     assert.equal(git(dir, 'status', '--porcelain').trim(), '');
-    await assert.rejects(nb.finish(ctx(env, { runGate: gateSpy(0) })), refusal(/has changes or submodules; look at it and remove it by hand/));
-    assert.equal(fs.existsSync(path.join(sub, '.git')), true);
+    await assert.rejects(nb.finish(ctx(env, { runGate: gateSpy(0) })), refusal(/has changes or submodules/));
+    assert.deepEqual([fs.existsSync(path.join(sub, '.git')), slots.calls()], [true, []]);
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
     assert.equal((await nb.finish(ctx(env, { runGate: gateSpy(0) }))).done, true);
   });
@@ -1250,38 +1265,69 @@ describe('finish (criterion 21, safety)', () => {
     assert.equal(state(env).finish.done, true);
   });
 
+  // The worst teardown for work in the folder: it deletes every file there.
+  const WIPE = "for (const f of fs.readdirSync('.')) if (f !== '.git') fs.rmSync(f, { recursive: true, force: true });";
   for (const how of ['its final PR is merged', 'its final PR is closed', 'the target holds the night branch already']) {
-    for (const dirty of [false, true]) {
-      test(`a finish cut off with its slot set up gives the slot back on the next call when ${how}${dirty ? ', and keeps a worktree with changes' : ''}`, async () => {
-        const slots = slotProject();
-        const { env, sha } = finished({ project: slots.project });
-        const dir = path.join(env.root, '.claude', 'worktrees', SLOT);
-        git(env.root, 'fetch', '-q', 'origin');
-        git(env.root, 'worktree', 'add', '-q', '--detach', dir, sha);
-        slots.hold(SLOT, dir);
-        if (dirty) {
-          fs.writeFileSync(path.join(dir, 'notes.txt'), 'by hand\n');
-          // A user's git may hide untracked files from status; they are work all the same.
-          git(env.root, 'config', 'status.showUntrackedFiles', 'no');
-        }
-        if (how.startsWith('its final PR')) {
-          ghWrite(env, (s) => {
-            s.prs.push({ number: 50, url: 'u50', baseRefName: 'dev', headRefName: `night/${DATE}`, state: how.endsWith('merged') ? 'MERGED' : 'CLOSED', isDraft: false });
-          });
-          setState(env, (s) => {
-            s.finalPr = { number: 50, url: 'u50', draft: false };
-          });
-        } else git(env.bare, 'update-ref', 'refs/heads/dev', sha);
-        const logs = [];
-        const runGate = gateSpy(0);
-        const out = await nb.finish(ctx(env, { runGate, log: (m) => logs.push(m) }));
-        assert.deepEqual([out.done, runGate.calls.length, slots.calls(), slots.held()], [true, 0, [`teardown ${SLOT} ok`], {}]);
-        assert.deepEqual([fs.existsSync(dir), fs.existsSync(markerPath(env.root))], [dirty, false]);
-        assert.equal(logs.length, dirty ? 1 : 0);
-        if (dirty) assert.match(logs[0], /has changes or submodules.*remove it by hand/);
-      });
-    }
+    /** A cut-off finish whose night needs no gate any more. */
+    const closed = (opts) => {
+      const slots = slotProject(opts);
+      const { env, sha } = finished({ project: slots.project });
+      const dir = cutOff(env, slots, sha);
+      if (how.startsWith('its final PR')) {
+        ghWrite(env, (s) => {
+          s.prs.push({ number: 50, url: 'u50', baseRefName: 'dev', headRefName: `night/${DATE}`, state: how.endsWith('merged') ? 'MERGED' : 'CLOSED', isDraft: false });
+        });
+        setState(env, (s) => {
+          s.finalPr = { number: 50, url: 'u50', draft: false };
+        });
+      } else git(env.bare, 'update-ref', 'refs/heads/dev', sha);
+      return { slots, env, dir };
+    };
+    const close = async (env) => {
+      const logs = [];
+      const runGate = gateSpy(0);
+      const out = await nb.finish(ctx(env, { runGate, log: (m) => logs.push(m) }));
+      assert.deepEqual([out.done, runGate.calls.length, fs.existsSync(markerPath(env.root))], [true, 0, false]);
+      return logs;
+    };
+
+    test(`when ${how}, a clean worktree of a cut-off finish gives its slot back and stays, with a commit made there by hand`, async () => {
+      const { slots, env, dir } = closed();
+      git(dir, '-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-q', '--allow-empty', '-m', 'by hand');
+      const mine = git(dir, 'rev-parse', 'HEAD').trim();
+      const logs = await close(env);
+      assert.deepEqual([slots.calls(), slots.held()], [[`teardown ${SLOT} ok`], {}]);
+      assert.equal(git(dir, 'rev-parse', 'HEAD').trim(), mine);
+      assert.equal(logs.length, 1);
+      assert.match(logs[0], /finish worktree .*night-finish-night-.* is left in place; remove it by hand/);
+    });
+
+    test(`when ${how}, a worktree of a cut-off finish with changes keeps them and its slot: no teardown runs there`, async () => {
+      const { slots, env, dir } = closed({ teardownDoes: WIPE });
+      fs.writeFileSync(path.join(dir, 'notes.txt'), 'by hand\n');
+      // A user's git may hide untracked files from status; they are work all the same.
+      git(env.root, 'config', 'status.showUntrackedFiles', 'no');
+      const logs = await close(env);
+      assert.equal(fs.readFileSync(path.join(dir, 'notes.txt'), 'utf8'), 'by hand\n');
+      assert.deepEqual([slots.calls(), Object.keys(slots.held())], [[], [SLOT]]);
+      assert.equal(logs.length, 1);
+      assert.match(logs[0], new RegExp(`has changes or submodules.*its slot ${SLOT} is still taken`));
+    });
   }
+
+  test('where a new finish worktree is needed, one with changes is refused before any teardown, and its slot is named', async () => {
+    const slots = slotProject({ teardownDoes: WIPE });
+    const { env, sha } = finished({ project: slots.project });
+    const dir = cutOff(env, slots, sha);
+    fs.writeFileSync(path.join(dir, 'notes.txt'), 'by hand\n');
+    await assert.rejects(nb.finish(ctx(env, { runGate: gateSpy(0) })), refusal(new RegExp(`has changes or submodules.*its slot ${SLOT} is still taken.*run finish again`)));
+    assert.equal(fs.readFileSync(path.join(dir, 'notes.txt'), 'utf8'), 'by hand\n');
+    assert.deepEqual([slots.calls(), Object.keys(slots.held()), fs.existsSync(markerPath(env.root))], [[], [SLOT], true]);
+    // Once the folder is gone, the same slot is set up for the same folder and given back.
+    git(env.root, 'worktree', 'remove', '--force', dir);
+    assert.equal((await nb.finish(ctx(env, { runGate: gateSpy(0) }))).done, true);
+    assert.deepEqual(slots.held(), {});
+  });
 
   test('a teardown that fails is named in the log and stops neither the final pull request nor the release', async () => {
     const slots = slotProject({ teardownFails: true });
