@@ -383,7 +383,8 @@ first):
   - No test pins what happens with a leftover folder that a program holds (an emptied one is no obstacle,
     any other is refused by name), nor the 30 and 5 minute limits.
 - Slots by day: every implementer and proof worktree takes a slot of its own since #52, and nothing gives it
-  back (D24, 1.1).
+  back (D24, 1.1). The test that reads every skill and agent for the slot's name knows the two usual ways to
+  write the step ("run `worktree.setup`", "if `worktree.setup` is set") and misses others (#52, round 2).
 - The suite takes more than 10 minutes in one process, almost all of it in `night-branch.test.mjs` and
   `delegate.test.mjs`. Smaller files would let `node --test` run them next to each other.
 - Smaller guard follow-ups, with their evidence in the body of #48: a quoted `sed` or `awk` script or a

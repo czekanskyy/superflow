@@ -73,9 +73,9 @@ False refusals that are gone:
   names, or of the current folder when it names none.
 - A commit message or pull request text may name `CLAUDE.md` and a command that manages the `claude` CLI,
   such as `claude plugin validate` or `claude --version`. What could be plain English needs a code span:
-  `claude update`, `claude install`, a bare `claude plugin` or `claude mcp`. A command that starts a session (`claude -p`, `claude agents`) may be named where the text says to
-  run it, and in a fenced code block. The usual forms of attribution stay refused, also when such a command
-  is named as the author.
+  `claude update`, `claude install`, a bare `claude plugin` or `claude mcp`. A command that starts a session
+  (`claude -p`, `claude agents`) may be named where the text says to run it, and in a fenced code block. The
+  usual forms of attribution stay refused, also when such a command is named as the author.
 
 ## 1.0.0
 
