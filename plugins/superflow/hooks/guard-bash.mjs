@@ -60,19 +60,12 @@ const CLAUDE_INFO = new Set(['--version', '-v', '--help', '-h', 'doctor', 'setup
 const CREDIT_LEAD =
   /(?:(?<!\b(?:accepted|checked|expected|flagged|found|installed|listed|needed|printed|read|refused|rejected|reported|required|returned|shown|tested|used|validated|verified)\s+)\bby|\b(?:authored|built|coded|composed|created|developed|drafted|generated|implemented|made|prepared|produced|scaffolded|written)\s+(?:with|using|via|through)|\bauthors?(?=\s*:))(?:\s*:|\s+(?:the|an?))?[\s`"'*_([]*$/i;
 /**
- * Right before a command: a verb that tells the reader to run it, or "tested with" at the start of a
- * sentence. "Run", "start", "call", "type" and "launch" are nouns too ("Automated run `claude -p`"), so
- * after a word of the same line they count only when that word asks for a verb ("then run"), and no verb
- * counts with the command in parentheses ("Nightly runs (`claude -p`)").
+ * Right before a command: words that tell the reader to run it, or "tested with" at the start of a sentence.
+ * An instruction names the command right behind its verb. In parentheses it only explains a noun
+ * ("Automated run (`claude -p`)").
  */
-const RUN_LEAD = new RegExp(
-  [
-    /\b(?:runs|starts|calls|launches)[\s`"'*_[]*$/,
-    /(?:(?<!\w|\w-|[\w'’][`"'’*)\]]*[ \t]+\**)|(?<=(?:\b(?:to|then|and|or|but|not|never|always|please|just|also|now|that|which|who|i|you|we|they|it|can|could|may|might|must|shall|should|will|would|cannot|let['’]s|\w+n['’]t)|\[x\]|\d\))[ \t]+\**))(?:re-)?(?:run|start|call|type|launch)[\s`"'*_[]*$/,
-    /(?:^|\n\s*\n\s*|\n\s*[-*]\s+|[.:;!?(]\s+)(?:reproduced?|tested|checked|verified|measured|tried)\s+(?:with|using)[\s`"'*_([]*$/,
-  ].map((re) => re.source).join('|'),
-  'i',
-);
+const RUN_LEAD =
+  /(?:\b(?:run|runs|start|starts|call|calls|type|launch|launches)[\s`"'*_[]*|(?:^|\n\s*\n\s*|\n\s*[-*]\s+|[.:;!?(]\s+)(?:reproduced?|tested|checked|verified|measured|tried)\s+(?:with|using)[\s`"'*_([]*)$/i;
 const READERS = new Set([
   'cat', 'less', 'head', 'tail', 'more', 'bat', 'batcat', 'type', 'grep', 'egrep', 'fgrep', 'rg', 'sed', 'awk',
   'gawk', 'cp', 'mv', 'base64', 'xxd', 'strings', 'source', '.', 'tac', 'nl', 'od', 'hexdump',

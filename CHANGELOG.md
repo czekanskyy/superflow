@@ -13,9 +13,8 @@ The guard. These commands pass in 1.0.1 and are refused again, or for the first 
   `Get-Content apps/*/*env`, `Copy-Item apps/*/*.local out`. `grep` and `rg` do not match dot files there and are
   checked as before.
 - A commit message or pull request text that credits a run: "Automated run (`claude -p`)". "Run", "start",
-  "call", "type" and "launch" count only as verbs now ("run `claude -p`", "then start `claude agents`"), and
-  not with the command in parentheses. After a plain noun the guard cannot tell: "users run `claude -p`" is
-  refused too, as in 1.0.0.
+  "call", "type" and "launch" count as telling the reader to run the command only when it follows without
+  parentheses ("run `claude -p`").
 
 Night mode.
 
