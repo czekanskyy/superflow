@@ -56,7 +56,7 @@ settings and the steps to take by hand. Changes per release are in [CHANGELOG.md
    {
      "extraKnownMarketplaces": {
        "superflow": {
-         "source": { "source": "github", "repo": "czekanskyy/superflow", "ref": "v1.0.0" }
+         "source": { "source": "github", "repo": "czekanskyy/superflow", "ref": "v1.0.1" }
        }
      },
      "enabledPlugins": {
@@ -73,7 +73,7 @@ settings and the steps to take by hand. Changes per release are in [CHANGELOG.md
 3. **Each teammate installs it once,** in the project folder, with the ref of step 2:
 
    ```text
-   claude plugin marketplace add czekanskyy/superflow#v1.0.0 --scope project
+   claude plugin marketplace add czekanskyy/superflow#v1.0.1 --scope project
    claude plugin install superflow@superflow --scope project
    ```
 

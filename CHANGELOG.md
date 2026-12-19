@@ -1,8 +1,29 @@
 # Changelog
 
-## Unreleased
+## 1.0.1
 
-Guard.
+Fixes of the Bash and PowerShell guard only. Please update from 1.0.0: in two cases its guard lets a
+command read a secret file.
+
+- A word such as `[` or `[z-a]`, for example in a `grep` pattern, makes the 1.0.0 guard fail. By day a
+  failing guard only asks about a push, a merge or a delete and lets the rest of the command through, so
+  `grep "[" notes.md; cat .env` reads the secret. The word is read as plain text now.
+- A wildcard in the folder and in the file name at once, as in `cat apps/*/.env*`, passes in 1.0.0.
+  `cat`, `head`, `cp`, a plain `grep` and the other readers are now checked for every file such a path
+  matches.
+
+To update a project pinned to `v1.0.0`, move the `ref` in its `.claude/settings.json` to `v1.0.1` (first in
+your user settings, if they name the marketplace too). Then everyone runs once in the project folder:
+
+```text
+claude plugin marketplace add czekanskyy/superflow#v1.0.1 --scope project
+claude plugin update superflow@superflow --scope project
+```
+
+If you installed Superflow for yourself, without a ref, run `claude plugin marketplace update superflow` and
+`claude plugin update superflow@superflow`. Start a new session after either.
+
+False refusals that are gone:
 
 - A recursive `grep` (or `rg` with `--hidden`, `-u` or `--no-ignore`) that names only files is no longer
   refused because the current folder holds a secret file: `grep -rn x docs/map.md` and
@@ -12,15 +33,10 @@ Guard.
   `grep -rn x apps/*/.env*` and a search of `*` next to a folder with a secret file are refused. A
   search without a path, or with one the guard cannot place, still counts as a search of the folders it
   names, or of the current folder when it names none.
-- `cat`, `head`, `cp`, a plain `grep` and the other readers are checked for a secret file matched by a
-  wildcard in the folder and in the file name at once: `cat apps/*/.env*` passed in 1.0.0.
-- A word such as `[` or `[z-a]` (`grep "[" notes.md`) made the guard fail. By day a failing guard only
-  asks about a push, a merge or a delete and lets the rest of the command through, so
-  `grep "[" notes.md; cat .env` passed in 1.0.0. The word is read as plain text now.
 - A commit message or pull request text may name `CLAUDE.md` and a command that manages the `claude` CLI
   (`claude plugin validate`, `claude --version`). A command that starts a session (`claude -p`,
-  `claude agents`) may be named where the text says to run it, and in a fenced code block. Attribution is
-  refused as before, also when such a command is named as the author.
+  `claude agents`) may be named where the text says to run it, and in a fenced code block. The usual
+  forms of attribution stay refused, also when such a command is named as the author.
 
 ## 1.0.0
 
