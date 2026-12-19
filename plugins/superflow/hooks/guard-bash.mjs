@@ -1155,9 +1155,8 @@ function expandArgGlob(arg, cwd, hidden = false) {
   const pat = slash >= 0 ? norm.slice(slash + 1) : norm;
   if (/[*?[]/.test(dirPart)) {
     // With the hidden names the list may grow too long to use: then what the other names give still counts.
-    // PowerShell takes `x/..` out of the path before it looks for names. The second slash of //server goes with it.
-    const direct = path.posix.normalize(norm).replace(/^\/(?!\/)/, norm.startsWith('//') ? '//' : '/');
-    const found = [globPaths(norm, cwd), ...(hidden ? [globPaths(direct, cwd, true)] : [])];
+    // PowerShell takes `x/..` out of the path before it looks for names.
+    const found = [globPaths(norm, cwd), ...(hidden ? [globPaths(normalizePath(path.normalize(norm)), cwd, true)] : [])];
     return [arg, ...found.flatMap(({ head, names }) => names ?? [head])];
   }
   const fits = globName(pat);
@@ -1183,7 +1182,7 @@ function pathArgs(argv, words) {
   let optionsGoOn = true;
   for (const [k, a] of argv.entries()) {
     if (k === 0) continue;
-    if (!ended && a === '--') {
+    if (optionsGoOn && a === '--') {
       ended = true;
       optionsGoOn = !!words?.values.has(k);
       continue;

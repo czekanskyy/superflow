@@ -1544,7 +1544,7 @@ describe('a recursive search reads the paths it names, and the current folder on
       'rg -g -- KEY --ignore-file=.env docs',
       'grep -e -- --exclude-from=.env README.md',
     ]) test(`denied: ${c}`, () => assert.equal(run(c), 'deny'));
-    for (const c of ['grep -rn -- "--env-file=.env" docs', 'grep -n -e "--env-file" -- README.md', 'grep --regexp=.env README.md']) {
+    for (const c of ['grep -rn -- "--env-file=.env" docs', 'grep -n -e "--env-file" -- README.md', 'grep --regexp=.env README.md', 'rg -e -- -- --glob=.env README.md']) {
       test(`allowed: ${c}`, () => assert.equal(run(c), 'allow'));
     }
   });
@@ -1608,6 +1608,7 @@ describe('a recursive search reads the paths it names, and the current folder on
       // ! and ^ are plain characters in a set
       'Get-Content apps/*/[!.]*env',
       'Get-Content apps/*/[^.]*env',
+      'Get-Content apps/*/[!-~]*env',
       'Copy-Item apps/*/[+-.]*env out',
       'Get-Content deploy/*/id_*',
     ]) test(`denied: ${c}`, () => assert.equal(ps(c), 'deny'));
@@ -1628,6 +1629,7 @@ describe('a recursive search reads the paths it names, and the current folder on
       "sed -n '1,5p' deploy/*/*",
       'less deploy/*/*',
       'cat.exe apps/*/*env',
+      '& "C:/Program Files/Git/usr/bin/cat" apps/*/*env',
       '& "C:/Program Files/Git/usr/bin/cat.exe" apps/*/*env',
       '& "C:\\Program Files\\Git\\usr\\bin\\cp.exe" deploy/*/* out',
     ]) test(`allowed: ${c}`, () => assert.equal(ps(c), 'allow'));
@@ -1642,6 +1644,11 @@ describe('a recursive search reads the paths it names, and the current folder on
       for (const c of ['Get-Content */*/*', 'Get-Content */*/*y']) assert.equal(at(c), 'deny', c);
     });
     if (process.platform === 'win32') {
+      test('a path that climbs above the drive stays on it', () => {
+        const [drive, rest] = [path.parse(repo).root, repo.slice(3)].map((p) => p.replace(/\\/g, '/'));
+        assert.equal(ps(`Get-Content ${drive}Users/*/../../../${rest}/apps/*/*env`), 'deny');
+        assert.equal(ps(`Get-Content ${drive}Users/*/../../../${rest}/apps/*/*.tsx`), 'allow');
+      });
       test('a path that starts with the name of a server is followed', (t) => {
         const unc = repo.replace(/^([a-z]):/i, (m, drive) => `//localhost/${drive}$`).replace(/\\/g, '/');
         if (!fs.existsSync(unc)) return t.skip('this account cannot open the share of the drive');
