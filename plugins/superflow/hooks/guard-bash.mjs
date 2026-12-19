@@ -59,9 +59,20 @@ const CLAUDE_INFO = new Set(['--version', '-v', '--help', '-h', 'doctor', 'setup
  */
 const CREDIT_LEAD =
   /(?:(?<!\b(?:accepted|checked|expected|flagged|found|installed|listed|needed|printed|read|refused|rejected|reported|required|returned|shown|tested|used|validated|verified)\s+)\bby|\b(?:authored|built|coded|composed|created|developed|drafted|generated|implemented|made|prepared|produced|scaffolded|written)\s+(?:with|using|via|through)|\bauthors?(?=\s*:))(?:\s*:|\s+(?:the|an?))?[\s`"'*_([]*$/i;
-/** Right before a command: words that tell the reader to run it, or "tested with" at the start of a sentence. */
-const RUN_LEAD =
-  /(?:\b(?:run|runs|start|starts|call|calls|type|launch|launches)|(?:^|\n\s*\n\s*|\n\s*[-*]\s+|[.:;!?(]\s+)(?:reproduced?|tested|checked|verified|measured|tried)\s+(?:with|using))[\s`"'*_([]*$/i;
+/**
+ * Right before a command: a verb that tells the reader to run it, or "tested with" at the start of a
+ * sentence. "Run", "start", "call", "type" and "launch" are nouns too ("Automated run `claude -p`"), so
+ * after a word of the same line they count only when that word asks for a verb ("then run"), and no verb
+ * counts with the command in parentheses ("Nightly runs (`claude -p`)").
+ */
+const RUN_LEAD = new RegExp(
+  [
+    /\b(?:runs|starts|calls|launches)[\s`"'*_[]*$/,
+    /(?:(?<!\w|\w-|[\w'’][`"'’*)\]]*[ \t]+\**)|(?<=(?:\b(?:to|then|and|or|but|not|never|always|please|just|also|now|that|which|who|i|you|we|they|it|can|could|may|might|must|shall|should|will|would|cannot|let['’]s|\w+n['’]t)|\[x\]|\d\))[ \t]+\**))(?:re-)?(?:run|start|call|type|launch)[\s`"'*_[]*$/,
+    /(?:^|\n\s*\n\s*|\n\s*[-*]\s+|[.:;!?(]\s+)(?:reproduced?|tested|checked|verified|measured|tried)\s+(?:with|using)[\s`"'*_([]*$/,
+  ].map((re) => re.source).join('|'),
+  'i',
+);
 const READERS = new Set([
   'cat', 'less', 'head', 'tail', 'more', 'bat', 'batcat', 'type', 'grep', 'egrep', 'fgrep', 'rg', 'sed', 'awk',
   'gawk', 'cp', 'mv', 'base64', 'xxd', 'strings', 'source', '.', 'tac', 'nl', 'od', 'hexdump',
@@ -1137,16 +1148,20 @@ function evalPrMerge(args, ctx, state, cmd, out, globalRepo) {
 // ---------------------------------------------------------------------------
 // Files, secrets, deletion
 
-/** The argument and what it matches on disk. In a folder named without wildcards `*` matches hidden names too, as in PowerShell. */
-function expandArgGlob(arg, cwd) {
+/**
+ * The argument and what it matches on disk. In a folder named without wildcards `*` matches hidden names
+ * too, as in PowerShell; behind another wildcard only with `hidden`.
+ */
+function expandArgGlob(arg, cwd, hidden = false) {
   if (!/[*?[]/.test(arg)) return [arg];
   const norm = normalizePath(arg);
   const slash = norm.lastIndexOf('/');
   const dirPart = slash >= 0 ? norm.slice(0, slash) || '/' : '.';
   const pat = slash >= 0 ? norm.slice(slash + 1) : norm;
   if (/[*?[]/.test(dirPart)) {
-    const { head, names } = globPaths(norm, cwd);
-    return [arg, ...(names ?? [head])];
+    // With the hidden names the list may grow too long to use: then what the other names give still counts.
+    const found = (hidden ? [false, true] : [false]).map((h) => globPaths(norm, cwd, h));
+    return [arg, ...found.flatMap(({ head, names }) => names ?? [head])];
   }
   const fits = globName(pat);
   try {
@@ -1157,14 +1172,17 @@ function expandArgGlob(arg, cwd) {
   }
 }
 
-function pathArgs(argv) {
+/** The words of a command that may be paths: all but the options, and the value of `--option=value`. without: indexes in argv to leave out. */
+function pathArgs(argv, without = []) {
   const out = [];
   let afterDashes = false;
-  for (const a of argv.slice(1)) {
+  for (const [k, a] of argv.entries()) {
+    if (k === 0) continue;
     if (!afterDashes && a === '--') {
       afterDashes = true;
       continue;
     }
+    if (without.includes(k)) continue;
     if (!afterDashes && a.startsWith('-')) {
       const eq = a.indexOf('=');
       if (a.startsWith('--') && eq > 0) out.push(a.slice(eq + 1));
@@ -1225,9 +1243,10 @@ function maySplit(word, raw, { cwd, text }, ps) {
 }
 
 /**
- * The patterns and the path arguments of a grep or rg command, or null when the guard cannot tell them
- * apart: an option it does not know, a pattern or value that may be more words than one, a
- * variable that makes grep read its words in another way, or a folder it does not know (cwdLost, env -C).
+ * The path arguments of a grep or rg command and where in argv its patterns stand, or null when the guard
+ * cannot tell them apart: an option it does not know, a variable that makes grep read its words in another
+ * way, or a folder it does not know (cwdLost, env -C). split: a pattern or value may be more words than one,
+ * so any word may be a path, and no word is named as a pattern.
  */
 function searchWords(o, spec, cmd, ctx, state) {
   if (cmd.fromXargs || state.cwdLost || cmd.chdir !== undefined || cmd.envSplit || cmd.envOptions) return null;
@@ -1235,9 +1254,12 @@ function searchWords(o, spec, cmd, ctx, state) {
   const known = (n) => (n.length === 1 ? spec.short.includes(n) || spec.shortFlags.includes(n) : spec.long.includes(n) || spec.longFlags.includes(n));
   if (![...o.flags].every(known)) return null;
   const given = ['e', 'regexp', 'f', 'file'].some((n) => o.flags.has(n));
-  const paths = given ? o.pos : o.pos.slice(1);
-  if (cmd.argv.some((a, k) => k > 0 && !paths.includes(a) && maySplit(a, cmd.rawArgv[k], state, cmd.dialect === 'powershell'))) return null;
-  return { paths, patterns: given ? [...(o.values.e ?? []), ...(o.values.regexp ?? [])] : o.pos.slice(0, 1) };
+  const first = given ? 0 : 1;
+  // By place, not by text: an option value or a path may be spelled like the pattern. o counts from argv[1].
+  const pathsAt = o.posAt.slice(first).map((k) => k + 1);
+  const split = cmd.argv.some((a, k) => k > 0 && !pathsAt.includes(k) && maySplit(a, cmd.rawArgv[k], state, cmd.dialect === 'powershell'));
+  const patternsAt = given ? [...(o.valuesAt.e ?? []), ...(o.valuesAt.regexp ?? [])] : o.posAt.slice(0, 1);
+  return { paths: o.pos.slice(first), patternsAt: split ? [] : patternsAt.map((k) => k + 1), split };
 }
 
 /** True for a folder, false for a file, null when nothing is there. */
@@ -1268,13 +1290,13 @@ function globName(seg) {
   return (name) => res.some((re) => re.test(name));
 }
 
-/** What one name of a glob matches in dir: like the shell, hidden names only when the name starts with a dot. */
-function globIn(dir, seg, cwd) {
+/** What one name of a glob matches in dir: like the shell, hidden names only when the name starts with a dot, or with `hidden`. */
+function globIn(dir, seg, cwd, hidden) {
   const join = (n) => (dir.endsWith('/') ? `${dir}${n}` : `${dir}/${n}`);
   if (!/[*?[]/.test(seg)) return [join(seg)];
   const read = (d) => {
     try {
-      return fs.readdirSync(toAbsolute(d, cwd), { withFileTypes: true }).filter((e) => seg.startsWith('.') || !e.name.startsWith('.'));
+      return fs.readdirSync(toAbsolute(d, cwd), { withFileTypes: true }).filter((e) => hidden || seg.startsWith('.') || !e.name.startsWith('.'));
     } catch {
       return [];
     }
@@ -1292,14 +1314,14 @@ function globIn(dir, seg, cwd) {
 }
 
 /** The folder before the first wildcard of a path (head), and the paths it matches, or no names when they are too many. */
-function globPaths(p, cwd) {
+function globPaths(p, cwd, hidden = false) {
   const segs = p.split('/');
   const first = segs.findIndex((s) => /[*?[]/.test(s));
   const lead = segs.slice(0, first).join('/');
   const head = /^([a-z]:)?$/i.test(lead) ? (p.startsWith('/') || lead ? `${lead}/` : '.') : lead;
   let names = [head];
   for (const seg of segs.slice(first)) {
-    names = names.flatMap((dir) => globIn(dir, seg, cwd));
+    names = names.flatMap((dir) => globIn(dir, seg, cwd, hidden));
     if (names.length > MAX_GLOB_NAMES) return { head };
   }
   return { head, names };
@@ -1325,9 +1347,9 @@ function searchedDirs(arg, cwd) {
   return { placed: at.length > 0 && dirs.length === folders.length, dirs };
 }
 
-function secretHit(arg, ctx, cwd) {
+function secretHit(arg, ctx, cwd, hidden = false) {
   if (!arg || /^[a-z]+:\/\//i.test(arg)) return null;
-  for (const p of expandArgGlob(expandHome(arg), cwd)) {
+  for (const p of expandArgGlob(expandHome(arg), cwd, hidden)) {
     if (isSecretPath(p, ctx.config, { cwd, root: ctx.repoRoot })) return p === expandHome(arg) ? arg : p;
   }
   return null;
@@ -1383,9 +1405,9 @@ function evalSecrets(cmd, ctx, state, out) {
   const o = isSearch ? parseOpts(cmd.argv.slice(1), spec) : null;
   const words = isSearch ? searchWords(o, spec, cmd, ctx, state) : null;
   if (READERS.has(b)) {
-    for (const a of pathArgs(cmd.argv)) {
-      if (words?.patterns.includes(a) && !words.paths.includes(a)) continue;
-      const hit = secretHit(a, ctx, state.cwd);
+    for (const a of pathArgs(cmd.argv, words?.patternsAt)) {
+      // A PowerShell command matches dot files with `*`; grep and rg are programs that do not.
+      const hit = secretHit(a, ctx, state.cwd, ps && !isSearch);
       if (hit) {
         deny(hit);
         break;
@@ -1412,10 +1434,10 @@ function evalSecrets(cmd, ctx, state, out) {
       // Each path by the folders it reads; without a path, the current folder.
       const paths = words?.paths;
       const places = (paths ?? []).map((p) => ({ name: p, ...searchedDirs(p, state.cwd) }));
-      const placed = paths && places.every((p) => p.placed);
+      const placed = paths && !words.split && places.every((p) => p.placed);
       // What the guard cannot place: any word that is a folder may be searched, and without one the current folder.
       const folders = placed ? [] : pathArgs(cmd.argv).filter((p) => isFolder(p, state.cwd));
-      if (paths?.length === 0 || (!placed && !folders.length)) folders.push('.');
+      if (placed ? !paths.length : !folders.length) folders.push('.');
       places.push(...folders.map((d) => ({ name: d, dirs: [d] })));
       for (const { name: d, dirs } of places) {
         const hit = dirs.length ? findSecretUnder(dirs.map((q) => toAbsolute(expandHome(q), state.cwd)), ctx) : null;

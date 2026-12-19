@@ -548,7 +548,7 @@ function wrapperLength(words, env, flags = {}) {
 
 function finalize(rc, state) {
   const words = rc.words.slice();
-  const envAssignments = {};
+  const envAssignments = Object.create(null); // a name from the command may be `__proto__`
   const wrappers = [];
   const flags = {};
   for (let guard = 0; guard < 20 && words.length; guard++) {
@@ -662,32 +662,44 @@ function finalize(rc, state) {
 
 /**
  * Generic option parser. spec.short: short options taking a value; spec.long: long options taking a value.
- * Returns { flags:Set, values:{name:[...]}, pos:[...] }.
+ * Returns { flags:Set, values:{name:[...]}, pos:[...] }; valuesAt and posAt say at which index of args each
+ * value (attached ones included) and each positional word stands. The lists by name have no prototype:
+ * an option may be called `--constructor`.
  */
 export function parseOpts(args, spec = {}) {
   const vs = spec.short ?? '';
   const vl = new Set(spec.long ?? []);
   const flags = new Set();
-  const values = {};
+  const values = Object.create(null);
+  const valuesAt = Object.create(null);
   const pos = [];
-  const add = (n, v) => {
+  const posAt = [];
+  const add = (n, v, at) => {
     flags.add(n);
-    if (v !== undefined) (values[n] ??= []).push(v);
+    if (v === undefined) return;
+    (values[n] ??= []).push(v);
+    (valuesAt[n] ??= []).push(at);
+  };
+  const addPos = (from, to) => {
+    for (let k = from; k < to; k++) {
+      pos.push(args[k]);
+      posAt.push(k);
+    }
   };
   for (let k = 0; k < args.length; k++) {
     const a = args[k];
     if (a === '--') {
-      pos.push(...args.slice(k + 1));
+      addPos(k + 1, args.length);
       break;
     }
     if (a.startsWith('--') && a.length > 2) {
       const eq = a.indexOf('=');
-      if (eq > 0) add(a.slice(2, eq), a.slice(eq + 1));
+      if (eq > 0) add(a.slice(2, eq), a.slice(eq + 1), k);
       else {
         const n = a.slice(2);
         if (vl.has(n)) {
-          add(n, args[k + 1]);
           k++;
+          add(n, args[k], k);
         } else add(n);
       }
       continue;
@@ -697,18 +709,15 @@ export function parseOpts(args, spec = {}) {
         const ch = a[j];
         if (vs.includes(ch)) {
           const rest = a.slice(j + 1);
-          if (rest) add(ch, rest);
-          else {
-            add(ch, args[k + 1]);
-            k++;
-          }
+          if (!rest) k++;
+          add(ch, rest || args[k], k);
           break;
         }
         add(ch);
       }
       continue;
     }
-    pos.push(a);
+    addPos(k, k + 1);
   }
-  return { flags, values, pos };
+  return { flags, values, valuesAt, pos, posAt };
 }

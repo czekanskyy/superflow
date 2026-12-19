@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+The guard. These commands pass in 1.0.1 and are refused again, or for the first time (PowerShell):
+
+- A search that gives an option a secret file spelled like its pattern: `rg -n .env -g .env .`,
+  `rg --ignore-file=.env .env docs`. The pattern is left out of the check by its place in the command now, not
+  by its text.
+- Any command after an option named like a member of a JavaScript object: `grep "--constructor=" f; cat .env`
+  made the guard fail, and by day a failing guard lets a read through.
+- In PowerShell, a wildcard behind another one that matches a dot file: `Get-Content apps/*/*`,
+  `Get-Content apps/*/*env`, `Copy-Item apps/*/*.local out`. `grep` and `rg` do not match dot files there and are
+  checked as before.
+- A commit message or pull request text that credits a run: "Automated run (`claude -p`)". "Run", "start",
+  "call", "type" and "launch" count only as verbs now ("run `claude -p`", "then start `claude agents`"), and
+  not with the command in parentheses. After a plain noun the guard cannot tell: "users run `claude -p`" is
+  refused too, as in 1.0.0.
+
 Night mode.
 
 - `night-branch.mjs finish` runs `worktree.setup` with a slot name of its own for every night (the name
