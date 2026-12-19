@@ -1155,8 +1155,9 @@ function expandArgGlob(arg, cwd, hidden = false) {
   const pat = slash >= 0 ? norm.slice(slash + 1) : norm;
   if (/[*?[]/.test(dirPart)) {
     // With the hidden names the list may grow too long to use: then what the other names give still counts.
-    // PowerShell takes `x/..` out of the path before it looks for names.
-    const found = [globPaths(norm, cwd), ...(hidden ? [globPaths(path.posix.normalize(norm), cwd, true)] : [])];
+    // PowerShell takes `x/..` out of the path before it looks for names. The second slash of //server goes with it.
+    const direct = path.posix.normalize(norm).replace(/^\/(?!\/)/, norm.startsWith('//') ? '//' : '/');
+    const found = [globPaths(norm, cwd), ...(hidden ? [globPaths(direct, cwd, true)] : [])];
     return [arg, ...found.flatMap(({ head, names }) => names ?? [head])];
   }
   const fits = globName(pat);
@@ -1276,11 +1277,14 @@ function isFolder(p, cwd) {
 /** Most names one glob may give; past that its folder is scanned as a whole. */
 const MAX_GLOB_NAMES = 5000;
 
-/** A test for one name of a path with wildcards. A name counts when it matches in either reading of the case: file systems and the ranges of a locale differ. */
-function globName(seg) {
+/**
+ * A test for one name of a path with wildcards. A name counts when it matches in either reading of the case: file systems and the ranges of a locale differ.
+ * plain: `!` and `^` at the start of a set are members like any other, as in PowerShell.
+ */
+function globName(seg, plain = false) {
   const body = seg.replace(/\[([!^]?)(\]?(?:\[[:.=][^\]]*\]|[^\]])*)\]|[\s\S]/g, (c, not, set) => {
     if (set === undefined) return { '*': '.*', '?': '.' }[c] ?? c.replace(/[.+^${}()|[\]\\]/, '\\$&');
-    const one = `[${not ? '^' : ''}${set.replace(/[\\\]^[]/g, '\\$&')}]`;
+    const one = `[${not && !plain ? '^' : ''}${((plain ? not : '') + set).replace(/[\\\]^[]/g, '\\$&')}]`;
     try {
       // A class such as [:alpha:] and a range a locale orders another way ([a-Z]): any character.
       return /\[[:.=]/.test(set) ? '.' : new RegExp(one) && one;
@@ -1308,7 +1312,7 @@ function globIn(dir, seg, cwd, hidden) {
   };
   // PowerShell reads ** as *.
   if (seg !== '**' || hidden) {
-    const fits = globName(seg);
+    const fits = globName(seg, hidden);
     return read(dir).filter((e) => e.name === seg || fits(e.name)).map((e) => join(e.name));
   }
   // dir and every folder below it, for the shells that read ** so (the others read it as *, which is part of that).

@@ -1605,6 +1605,10 @@ describe('a recursive search reads the paths it names, and the current folder on
       // x/.. goes before the names are matched, also when x matches nothing
       'Get-Content nothing*/../apps/*/*env',
       'Get-Content apps/*/../../.env',
+      // ! and ^ are plain characters in a set
+      'Get-Content apps/*/[!.]*env',
+      'Get-Content apps/*/[^.]*env',
+      'Copy-Item apps/*/[+-.]*env out',
       'Get-Content deploy/*/id_*',
     ]) test(`denied: ${c}`, () => assert.equal(ps(c), 'deny'));
     test('denied: the same from bash', () => assert.equal(run('pwsh -Command "Get-Content apps/*/*env"'), 'deny'));
@@ -1613,6 +1617,8 @@ describe('a recursive search reads the paths it names, and the current folder on
       'Get-Content apps/*/page.*',
       'Get-Content apps/*/*.tsx',
       'Get-Content **/*.tsx',
+      'Get-Content apps/*/[^x]*env',
+      'Get-Content apps/*/[!a-z]*env',
       'Get-Content docs/*/**',
       'Copy-Item infra/*/*.tf out',
       // programs: those of Git for Windows expand the wildcard themselves, without the dot files
@@ -1635,6 +1641,14 @@ describe('a recursive search reads the paths it names, and the current folder on
       const at = (c) => check(c, { cwd: store, config: configFor(store), dialect: 'powershell' });
       for (const c of ['Get-Content */*/*', 'Get-Content */*/*y']) assert.equal(at(c), 'deny', c);
     });
+    if (process.platform === 'win32') {
+      test('a path that starts with the name of a server is followed', (t) => {
+        const unc = repo.replace(/^([a-z]):/i, (m, drive) => `//localhost/${drive}$`).replace(/\\/g, '/');
+        if (!fs.existsSync(unc)) return t.skip('this account cannot open the share of the drive');
+        assert.equal(ps(`Get-Content ${unc}/apps/*/*env`), 'deny');
+        assert.equal(ps(`Get-Content ${unc}/apps/*/*.tsx`), 'allow');
+      });
+    }
     test('a name behind a hidden folder counts only when it is there', () => {
       const all = fakeRepo('superflow-ps-vault-');
       for (const name of ['.vault/token.txt', '.vault/old/token.txt', 'app/package.json']) {
