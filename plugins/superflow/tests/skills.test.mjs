@@ -634,7 +634,7 @@ describe('build and prove (criterion 25)', () => {
     assert.match(fs.readFileSync(path.join(SKILLS, 'build', 'SKILL.md'), 'utf8').replace(/\s+/g, ' '), /the spec path and task id \(T2\/T3\)/);
     // The config of the checkout being proven is loaded before its setup runs.
     assert.ok(prove.indexOf('run step 0 again and use its config') < prove.indexOf('run `worktree.setup` if set'), 'setup runs before the config reload');
-    assert.match(prove, /in a worktree added here, run `worktree\.setup` if set \(`\{slot\}` `proof-<n>`, `\{path\}` the worktree\)/);
+    assert.match(prove, /in a worktree added here, run `worktree\.setup` if set \(`\{slot\}` its folder's name, `\{path\}` the worktree\)/);
     assert.match(prove, /the only command here that may fetch the locked dependencies/);
     assert.match(prove, /In the checkout chosen, run step 0 again and use its config, spec and brief \(no config there: keep this one's\)/);
     assert.match(prove, /Requests to a local server only \(a host in `guard\.localHosts`\) that runs from this checkout, as for the browser below/);
@@ -881,8 +881,26 @@ describe('night skills on one night branch (criteria 18, 19, 23)', () => {
     // One rule for both places: the slot is the name of that worktree's folder, so two folders never share one.
     assert.match(runTask, /Run `worktree\.setup` there if set, with `\{slot\}` = the worktree's folder name \(the last part of its path\) and `\{path\}` = its path/);
     assert.match(runTask, /run `worktree\.setup` if set, with `\{slot\}` = the folder name of its own worktree and `\{path\}` = that worktree's path, never the slot of the task worktree/);
-    assert.match(runTask, /this wins over the slug `build` names/);
     assert.equal(runTask.split('`worktree.setup`').length - 1, 2, 'a third place that runs setup needs its slot named too');
+  });
+
+  test('by day too the slot is the name of the folder: a second implementer or a second proof never asks for the slot of the first', () => {
+    const build = read('build').replace(/\s+/g, ' ');
+    assert.match(build, /If `worktree\.setup` is set, tell it to run it \(with `\{slot\}` = the folder name of its own worktree and `\{path\}` = that worktree's path\) before anything else/);
+    // Every skill that runs it names the folder, and none the slug or a fixed name.
+    for (const skill of fs.readdirSync(SKILLS)) {
+      const text = read(skill).replace(/\s+/g, ' ');
+      for (const [, name] of text.matchAll(/`\{slot\}`(?: =)? (.{0,40})/g)) assert.match(name, /folder('s)? name|its folder's name/, `${skill}: ${name}`);
+    }
+  });
+
+  test('the schema and the example say that a teardown checks the folder, since two clones can give one slot name', () => {
+    const { setup, teardown } = JSON.parse(fs.readFileSync(path.join(PLUGIN, 'schema', 'workflow.schema.json'), 'utf8')).properties.worktree.properties;
+    assert.match(setup.description, /\{slot\} is the name of the worktree's folder/);
+    assert.doesNotMatch(setup.description, /slug/);
+    assert.match(teardown.description, /Check \{path\} before it drops anything/);
+    const example = JSON.parse(fs.readFileSync(path.join(PLUGIN, '..', '..', 'examples', 'workflow.example.json'), 'utf8'));
+    for (const key of ['setup', 'teardown']) assert.match(example.worktree[key], /--slot \{slot\} --path \{path\}/, key);
   });
 
   test('the isolated implementer starts from the task branch and its commits reach it by a fast-forward (spec risk)', () => {
