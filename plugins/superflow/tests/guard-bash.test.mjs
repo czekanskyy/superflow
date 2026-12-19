@@ -27,6 +27,7 @@ function check(command, opts = {}) {
     tmpDir: opts.tmpDir ?? FAKE_TMP,
     env: opts.env ?? {},
     night: opts.night,
+    dialect: opts.dialect,
   });
   assertNightMode(v);
   return v ? v.decision : 'allow';
@@ -370,6 +371,12 @@ describe('CLAUDE.md and a command of the claude CLI are names, not attribution',
     "gh pr create --title x --body-file - <<'EOF'\nRun `claude plugin install superflow@superflow`, then `claude --version`.\n\n```\nclaude mcp add docs -- npx docs\nclaude -p --plugin-dir plugins/superflow\n```\nBoth are checked by `claude plugin validate --strict`.\nEOF",
     'gh pr create --title x --body "Reproduced with claude -p in a test project"',
     'gh pr create --title x --body "Run claude doctor first, then run claude update"',
+    // an instruction, whatever stands before the verb
+    "git commit -m 'First run `claude -p`, then simply start `claude agents`'",
+    "git commit -m 'Check the gate (run `claude -p` twice)'",
+    "git commit -m 'Say that the harness calls `claude -p` and users type \"claude --resume\"'",
+    "git commit -m 'Run [`claude -p`](https://example.test) or **run** `claude -p`'",
+    "git commit -m 'Tested with (`claude -p`)'",
   ]);
   cases('real attribution next to such a name', 'deny', [
     'git commit -m "Shorten CLAUDE.md\n\nCo-Authored-By: Claude <noreply@anthropic.com>"',
@@ -429,6 +436,14 @@ describe('CLAUDE.md and a command of the claude CLI are names, not attribution',
     'git commit -m "Authored-by: claude -p"',
     'git commit -m "Reviewed-by: claude -p"',
     'git commit -m "Fix the importer by claude agents"',
+    // a command in parentheses explains a noun and tells nobody to run it
+    "git commit -m 'Automated run (`claude -p`)'",
+    'git commit -m "Automated run (claude -p)"',
+    "git commit -m 'Result of an automated call (`claude -p`)'",
+    "git commit -m 'Nightly runs (`claude --model opus`)'",
+    "git commit -m 'Headless **start** ( `claude -p` )'",
+    "git commit -m 'Scheduled launch\n(`claude agents`)'",
+    "gh pr create --title x --body 'Importer fix. Automated run (`claude -p`).'",
   ]);
   cases('the bare name and other products stay refused', 'deny', [
     'git commit -m "See claude docs"',
@@ -1509,7 +1524,150 @@ describe('a recursive search reads the paths it names, and the current folder on
       // a variable that holds an option moves the pattern by one word
       'o=-e; grep -rn "$o" README.md',
       "o='-e'; grep -rn \"${o}\" README.md",
+      // an option value spelled like the pattern is checked: the pattern is left out by its place
+      'rg -n .env -g .env .',
+      'rg .env --glob=.env',
+      'rg --ignore-file=.env .env docs',
+      'rg --ignore-file .env .env docs',
+      'rg --regexp=.env --ignore-file=.env docs',
+      'rg -e .env -g .env docs',
+      'rg -e.env -g .env docs',
+      'grep --exclude-from=.env .env README.md',
+      'grep --exclude-from .env .env README.md',
+      'grep -e .env --exclude-from=.env README.md',
+      'grep --regexp=.env --regexp .env .env',
+      // a pattern that looks like an option with a value stays checked for that value, as in 1.0.1
+      'grep -e --exclude-from=.env README.md',
+      'rg -n --regexp --ignore-file=.env docs',
+      // -- as the value of an option does not end the options
+      'rg -e -- --glob=.env .',
+      'rg -g -- KEY --ignore-file=.env docs',
+      'grep -e -- --exclude-from=.env README.md',
     ]) test(`denied: ${c}`, () => assert.equal(run(c), 'deny'));
+    for (const c of ['grep -rn -- "--env-file=.env" docs', 'grep -n -e "--env-file" -- README.md', 'grep --regexp=.env README.md', 'rg -e -- -- --glob=.env README.md']) {
+      test(`allowed: ${c}`, () => assert.equal(run(c), 'allow'));
+    }
+  });
+  test('a word that may split is found by its place too, when a path is spelled like it', () => {
+    const split = fakeRepo('superflow-search-split-');
+    for (const name of ['a1.md', 'a2.md', 'web/.env']) {
+      fs.mkdirSync(path.dirname(path.join(split, name)), { recursive: true });
+      fs.writeFileSync(path.join(split, name), 'X=1\n');
+    }
+    const at = (c) => check(c, { cwd: split, config: configFor(split) });
+    // The shell makes `-g a1.md a2.md web ...` of it: a2.md is the pattern and web a folder to search.
+    assert.equal(at('rg --hidden -g a* web a*'), 'deny');
+    assert.equal(at('rg --hidden -g "a*" web a*'), 'allow');
+    // ... and the paths are still followed where they lead
+    fs.mkdirSync(path.join(split, 'docs'));
+    assert.equal(at('grep -rn a* docs w*b a*'), 'deny');
+  });
+  describe('an option named like a member of every object does not stop the guard', () => {
+    for (const name of Object.getOwnPropertyNames(Object.prototype)) {
+      for (const c of [`grep "--${name}=" README.md; cat .env`, `grep --${name}=x README.md; cat .env`, `curl --${name}=x http://localhost/; cat .env`, `${name}=1 ls; cat .env`]) {
+        test(`denied: ${c}`, () => assert.equal(run(c), 'deny'));
+      }
+      test(`allowed: grep --${name}=x README.md`, () => assert.equal(run(`grep --${name}=x README.md`), 'allow'));
+    }
+    test('a database URL in a variable of that name is seen', () => {
+      assert.equal(run('__proto__=postgres://u:p@db.example.test/x node migrate.mjs'), 'deny');
+    });
+  });
+  describe('in PowerShell a wildcard matches names that start with a dot, in every name of a path', () => {
+    put('deploy/.ssh/id_rsa');
+    const ps = (c) => run(c, { dialect: 'powershell' });
+    for (const c of [
+      'Get-Content apps/*/*',
+      'Get-Content apps/*/*env',
+      'gc apps\\*\\*v',
+      'cat apps/*/*',
+      'type ./apps/*/*',
+      'Get-Content -Path deploy/*/?*',
+      'Get-Content deploy/*/*',
+      'Get-Content apps/**/*env',
+      'Get-Content */*/*env',
+      'Select-String KEY apps/*/*env',
+      'sls KEY apps/*/*env',
+      'Copy-Item apps/*/*env out',
+      'copy apps/*/*env out',
+      'cp apps/*/*env out',
+      'Move-Item apps/*/*env out',
+      'move apps/*/*env out',
+      'mv apps/*/*env out',
+      'more apps/*/*',
+      'Microsoft.PowerShell.Management\\Get-Content apps/*/*env',
+      // ** is * in PowerShell, in the last name too
+      'Get-Content apps/*/**',
+      'Get-Content apps\\*\\**',
+      'Get-Content **/**',
+      'Select-String KEY apps/**/**',
+      'Copy-Item infra/*/** out',
+      // x/.. goes before the names are matched, also when x matches nothing
+      'Get-Content nothing*/../apps/*/*env',
+      'Get-Content apps/*/../../.env',
+      // ! and ^ are plain characters in a set
+      'Get-Content apps/*/[!.]*env',
+      'Get-Content apps/*/[^.]*env',
+      'Get-Content apps/*/[!-~]*env',
+      'Copy-Item apps/*/[+-.]*env out',
+      'Get-Content deploy/*/id_*',
+    ]) test(`denied: ${c}`, () => assert.equal(ps(c), 'deny'));
+    test('denied: the same from bash', () => assert.equal(run('pwsh -Command "Get-Content apps/*/*env"'), 'deny'));
+    for (const c of [
+      'Get-Content docs/*/*.md',
+      'Get-Content apps/*/page.*',
+      'Get-Content apps/*/*.tsx',
+      'Get-Content **/*.tsx',
+      'Get-Content apps/*/[^x]*env',
+      'Get-Content apps/*/[!a-z]*env',
+      'Get-Content docs/*/**',
+      'Copy-Item infra/*/*.tf out',
+      // programs: those of Git for Windows expand the wildcard themselves, without the dot files
+      'grep -n x apps/*/*env',
+      'head -n 5 deploy/*/*',
+      'tail apps/*/*env',
+      "sed -n '1,5p' deploy/*/*",
+      'less deploy/*/*',
+      'cat.exe apps/*/*env',
+      '& "C:/Program Files/Git/usr/bin/cat" apps/*/*env',
+      '& "C:/Program Files/Git/usr/bin/cat.exe" apps/*/*env',
+      '& "C:\\Program Files\\Git\\usr\\bin\\cp.exe" deploy/*/* out',
+    ]) test(`allowed: ${c}`, () => assert.equal(ps(c), 'allow'));
+    for (const c of ['cat apps/*/*env', 'cp deploy/*/id_* out']) test(`allowed in bash, where it does not: ${c}`, () => assert.equal(run(c), 'allow'));
+    test('a hidden folder with more names than one glob may give does not hide the other matches', () => {
+      const store = fakeRepo('superflow-ps-store-');
+      fs.mkdirSync(path.join(store, '.store', 'x'), { recursive: true });
+      for (let k = 0; k < 5100; k++) fs.writeFileSync(path.join(store, '.store', 'x', `f${k}.key`), '');
+      fs.mkdirSync(path.join(store, 'infra', 'prod'), { recursive: true });
+      fs.writeFileSync(path.join(store, 'infra', 'prod', 'tls.key'), '');
+      const at = (c) => check(c, { cwd: store, config: configFor(store), dialect: 'powershell' });
+      for (const c of ['Get-Content */*/*', 'Get-Content */*/*y']) assert.equal(at(c), 'deny', c);
+    });
+    if (process.platform === 'win32') {
+      test('a path that climbs above the drive stays on it', () => {
+        const [drive, rest] = [path.parse(repo).root, repo.slice(3)].map((p) => p.replace(/\\/g, '/'));
+        assert.equal(ps(`Get-Content ${drive}Users/*/../../../${rest}/apps/*/*env`), 'deny');
+        assert.equal(ps(`Get-Content ${drive}Users/*/../../../${rest}/apps/*/*.tsx`), 'allow');
+      });
+      test('a path that starts with the name of a server is followed', (t) => {
+        const unc = repo.replace(/^([a-z]):/i, (m, drive) => `//localhost/${drive}$`).replace(/\\/g, '/');
+        if (!fs.existsSync(unc)) return t.skip('this account cannot open the share of the drive');
+        assert.equal(ps(`Get-Content ${unc}/apps/*/*env`), 'deny');
+        assert.equal(ps(`Get-Content ${unc}/apps/*/*.tsx`), 'allow');
+      });
+    }
+    test('a name behind a hidden folder counts only when it is there', () => {
+      const all = fakeRepo('superflow-ps-vault-');
+      for (const name of ['.vault/token.txt', '.vault/old/token.txt', 'app/package.json']) {
+        fs.mkdirSync(path.dirname(path.join(all, name)), { recursive: true });
+        fs.writeFileSync(path.join(all, name), 'X=1\n');
+      }
+      const config = configFor(all, { ...PROJECT, guard: { ...PROJECT.guard, secrets: ['.vault/**'] } });
+      const at = (c) => check(c, { cwd: path.join(all, 'app'), config, dialect: 'powershell' });
+      assert.equal(at('Get-Content ../*/package.json'), 'allow');
+      assert.equal(at('Get-Content ../*/token.txt'), 'deny');
+      assert.equal(at('Get-Content ../*/old/token.txt'), 'deny');
+    });
   });
   test('a wildcard that matches node_modules does not scan it', () => {
     const deps = fakeRepo('superflow-search-deps-');

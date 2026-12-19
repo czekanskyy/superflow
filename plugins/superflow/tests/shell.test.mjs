@@ -55,7 +55,7 @@ test('a heredoc fed to a shell is parsed as commands', () => {
 test('strips env assignments and wrappers', () => {
   const [c] = parseCommandLine('FOO=bar BAZ="a b" sudo -u root env X=1 timeout 5 nice -n 10 nohup git status');
   assert.deepEqual(c.argv, ['git', 'status']);
-  assert.deepEqual(c.envAssignments, { FOO: 'bar', BAZ: 'a b', X: '1' });
+  assert.deepEqual({ ...c.envAssignments }, { FOO: 'bar', BAZ: 'a b', X: '1' });
   assert.deepEqual(c.wrappers, ['sudo', 'env', 'timeout', 'nice', 'nohup']);
 });
 
@@ -88,6 +88,25 @@ test('parseOpts handles clusters, values and --', () => {
   assert.deepEqual(o.values.m, ['msg']);
   assert.deepEqual(o.values.file, ['x']);
   assert.deepEqual(o.pos, ['-y']);
+});
+test('parseOpts says where in the arguments each positional word and value stands', () => {
+  const o = parseOpts(['-am', 'msg', 'msg', '--file=msg', '--file', 'msg', '-mmsg', '--', 'msg'], { short: 'm', long: ['file'] });
+  assert.deepEqual(o.pos, ['msg', 'msg']);
+  assert.deepEqual(o.posAt, [2, 8]);
+  assert.deepEqual(o.valuesAt.m, [1, 6]);
+  assert.deepEqual(o.valuesAt.file, [3, 5]);
+});
+test('parseOpts takes an option named like a member of every object', () => {
+  const o = parseOpts(['--constructor=x', '--__proto__=y', '--toString'], {});
+  assert.deepEqual(o.values.constructor, ['x']);
+  assert.deepEqual(o.values.__proto__, ['y']);
+  assert.equal(o.values.toString, undefined);
+  assert.deepEqual([...o.flags], ['constructor', '__proto__', 'toString']);
+  assert.equal(parseOpts(['x']).values.constructor, undefined);
+});
+test('a variable may be named like a member of every object', () => {
+  const [c] = parseCommandLine('__proto__=a constructor=b cmd');
+  assert.deepEqual(Object.entries(c.envAssignments), [['__proto__', 'a'], ['constructor', 'b']]);
 });
 
 test('PowerShell dialect: backslash is literal, backtick escapes, doubled single quotes', () => {
