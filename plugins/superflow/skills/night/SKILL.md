@@ -167,11 +167,10 @@ into the night branch ("depends on <id>"), and turned a stale `running` task int
      `git reset --hard <branch>` (the task branch: the repository shares it, but it is checked out in
      the task worktree, so never switch to it), and run `worktree.setup` if set, with `{slot}` = the
      folder name of its own worktree and `{path}` = that worktree's path, never the slot of the task
-     worktree (a project may tie a slot to one folder; this wins over the slug `build` names); then
-     implement and commit there, and never push. When it returns, run the routed skill's return checks (commits,
-     test first) on its own commits, `git log --oneline <remote>/<night>..<its last commit>`, before
-     anything comes over: a send-back at that point skips the reset below, so it can rewrite its
-     commits. Then bring them onto the task branch with
+     worktree (a project may tie a slot to one folder); then implement and commit there, and never
+     push. When it returns, run the routed skill's return checks (commits, test first) on its own commits,
+     `git log --oneline <remote>/<night>..<its last commit>`, before anything comes over: a send-back at
+     that point skips the reset below, so it can rewrite its commits. Then bring them onto the task branch with
      `git -C "<worktree>" merge --ff-only <its last commit>` (the literal path and SHA); anything
      but a fast-forward: defer (category blocked). A later round sent to the same implementer
      (SendMessage: a red gate, review findings) starts with `git reset --hard <branch>` only, since
@@ -229,8 +228,8 @@ A refusal (exit 1) names what failed. Act once, then run `merge` again; refused 
 - The base, the task or the queue: defer with the message. Exit 2: defer with the error.
 
 After a merge, delete the remote task branch (`git push <remote> --delete <branch>`; a failure here
-is no error). Then, each as a command of its own, `cd "<main checkout>"` (the guard refuses a
-removal from inside a task worktree) and `git worktree remove <path>` for the task worktree and for
+is no error). Then, each as a command of its own, `cd "<main checkout>"` (the guard refuses to
+remove the folder the session stands in) and `git worktree remove <path>` for the task worktree and for
 each implementer worktree of the task; never move one. A refused removal is never a deferral (the
 task is merged): leave that worktree for the developer; the report lists what is left. Then go on with the
 next task. No push per task: the end of the run sends one.

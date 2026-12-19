@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+The guard. The first four pass in 1.0.1 and are refused again, or for the first time (PowerShell):
+
+- A search that gives an option a secret file spelled like its pattern: `rg -n .env -g .env .`,
+  `rg --ignore-file=.env .env docs`. The pattern is left out of the check by its place in the command now, not
+  by its text.
+- Any command after an option named like a member of a JavaScript object: `grep "--constructor=" f; cat .env`
+  made the guard fail, and by day a failing guard lets a read through.
+- In PowerShell, a wildcard behind another one that matches a dot file: `Get-Content apps/*/*`,
+  `Get-Content apps/*/*env`, `Copy-Item apps/*/*.local out`. Programs such as `grep`, `rg` and `head` do not
+  match dot files there and are checked as before.
+- A commit message or pull request text that credits a run: "Automated run (`claude -p`)". "Run", "start",
+  "call", "type" and "launch" count as telling the reader to run the command only when it follows without
+  parentheses ("run `claude -p`").
+- `git worktree remove` of a finished worktree no longer asks when the session stands in another task worktree
+  of the same repository: `worktree.root` is read against the main checkout there too. At night asking means
+  refusing, so the worktrees of merged tasks stayed. The folder the session stands in still asks.
+
 Night mode.
 
 - `night-branch.mjs finish` runs `worktree.setup` with a slot name of its own for every night (the name
@@ -15,6 +32,15 @@ Night mode.
   own slot.
 - `night` names the slot for `worktree.setup` in both places it runs: the task worktree and the
   implementer's worktree each use their own folder's name.
+
+Worktrees by day.
+
+- `build` and `prove` name the slot for `worktree.setup` after the worktree's folder too. `build` gave the
+  slug of the task and `prove` gave `proof-<n>`, so a project that ties a slot to its folder refused the second
+  implementer of a task, or a second proof from another folder. Your setup now gets folder names such as
+  `agent-a1b2c3` by day, one per worktree, and Superflow does not give these slots back yet.
+- A `worktree.teardown` should check `{path}` before it drops anything: two clones can give one slot name.
+  The schema says so, and the example passes `--path {path}`.
 
 ## 1.0.1
 
