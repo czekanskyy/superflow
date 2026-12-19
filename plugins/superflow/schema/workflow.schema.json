@@ -315,8 +315,8 @@
       "additionalProperties": false,
       "properties": {
         "root": { "type": "string", "description": "Parent folder for task worktrees, relative to the repo." },
-        "setup": { "type": ["string", "null"], "description": "Command run inside a new worktree. Placeholders: {slot}, {path}." },
-        "teardown": { "type": ["string", "null"] },
+        "setup": { "type": ["string", "null"], "description": "Command run inside a new worktree. Placeholders: {slot}, {path}. A night run uses the name of the worktree's folder as the slot, so no two of its worktrees share one; by day build uses the task's slug. A setup that takes something that stays needs teardown too: each night has a slot of its own." },
+        "teardown": { "type": ["string", "null"], "description": "Command that gives back what setup took for a slot, run inside the worktree before it is removed. Placeholders: {slot}, {path}. Only night-branch.mjs finish runs it, for its own worktree and for at most 5 minutes, never in a leftover one that has changes or a lock or that git cannot read; a failure is logged." },
         "sync": { "type": ["string", "null"], "description": "Command run after rebasing onto a fresh integration branch." }
       }
     },
