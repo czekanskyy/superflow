@@ -56,7 +56,7 @@ settings and the steps to take by hand. Changes per release are in [CHANGELOG.md
    {
      "extraKnownMarketplaces": {
        "superflow": {
-         "source": { "source": "github", "repo": "czekanskyy/superflow", "ref": "v1.0.0" }
+         "source": { "source": "github", "repo": "czekanskyy/superflow", "ref": "v1.0.1" }
        }
      },
      "enabledPlugins": {
@@ -68,12 +68,13 @@ settings and the steps to take by hand. Changes per release are in [CHANGELOG.md
    Updating the plugin is then a normal pull request in your project that moves the `ref`. Once it is
    merged, each teammate repeats the first command of step 3 with the new ref and runs
    `claude plugin update superflow@superflow --scope project`. If your user settings name the
-   marketplace too, move the `ref` there first.
+   marketplace too, move the `ref` there first. A copy you installed for yourself is not updated by
+   this: if `claude plugin list` shows one at scope `user`, run both commands with `--scope user` too.
 
 3. **Each teammate installs it once,** in the project folder, with the ref of step 2:
 
    ```text
-   claude plugin marketplace add czekanskyy/superflow#v1.0.0 --scope project
+   claude plugin marketplace add czekanskyy/superflow#v1.0.1 --scope project
    claude plugin install superflow@superflow --scope project
    ```
 
