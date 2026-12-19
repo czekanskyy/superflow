@@ -71,6 +71,8 @@ const READERS = new Set([
   'gawk', 'cp', 'mv', 'base64', 'xxd', 'strings', 'source', '.', 'tac', 'nl', 'od', 'hexdump',
   'get-content', 'gc', 'select-string', 'sls', 'copy-item', 'copy', 'move-item', 'move',
 ]);
+/** The readers that are PowerShell's own there. Their `*` matches dot files; the programs expand it themselves and leave them out. */
+const PS_READERS = new Set(['cat', 'type', 'more', 'cp', 'mv', 'copy', 'move', 'gc', 'get-content', 'sls', 'select-string', 'copy-item', 'move-item']);
 const INTERPRETERS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'node', 'python', 'python3', 'perl', 'ruby', 'pwsh', 'powershell', 'iex', 'invoke-expression']);
 const DOWNLOADERS = new Set(['curl', 'wget', 'invoke-webrequest', 'iwr', 'invoke-restmethod', 'irm']);
 const DB_CLIENTS = new Set(['psql', 'mysql', 'mariadb', 'sqlite3', 'pgcli', 'mongosh', 'mongo']);
@@ -1165,23 +1167,28 @@ function expandArgGlob(arg, cwd, hidden = false) {
   }
 }
 
-/** The words of a command that may be paths: all but the options, and the value of `--option=value`. without: indexes in argv to leave out. */
-function pathArgs(argv, without = []) {
+/**
+ * The words of a command that may be paths: all but the options, and the value of `--option=value`.
+ * Of a search, `words` names its patterns (index in argv -> text), which are left out where they stand, and
+ * the indexes of its option values: a `--` there does not end the options.
+ */
+function pathArgs(argv, words) {
   const out = [];
-  let afterDashes = false;
+  const add = (k, text) => {
+    if (words?.patterns.get(k) !== text) out.push(text);
+  };
+  let ended = false;
+  let optionsGoOn = true;
   for (const [k, a] of argv.entries()) {
     if (k === 0) continue;
-    if (!afterDashes && a === '--') {
-      afterDashes = true;
+    if (!ended && a === '--') {
+      ended = true;
+      optionsGoOn = !!words?.values.has(k);
       continue;
     }
-    if (without.includes(k)) continue;
-    if (!afterDashes && a.startsWith('-')) {
-      const eq = a.indexOf('=');
-      if (a.startsWith('--') && eq > 0) out.push(a.slice(eq + 1));
-      continue;
-    }
-    out.push(a);
+    const eq = a.indexOf('=');
+    if (optionsGoOn && a.startsWith('--') && eq > 0) add(k, a.slice(eq + 1));
+    if (ended || !a.startsWith('-')) add(k, a);
   }
   return out;
 }
@@ -1251,8 +1258,9 @@ function searchWords(o, spec, cmd, ctx, state) {
   // By place, not by text: an option value or a path may be spelled like the pattern. o counts from argv[1].
   const pathsAt = o.posAt.slice(first).map((k) => k + 1);
   const split = cmd.argv.some((a, k) => k > 0 && !pathsAt.includes(k) && maySplit(a, cmd.rawArgv[k], state, cmd.dialect === 'powershell'));
-  const patternsAt = given ? [...(o.valuesAt.e ?? []), ...(o.valuesAt.regexp ?? [])] : o.posAt.slice(0, 1);
-  return { paths: o.pos.slice(first), patternsAt: split ? [] : patternsAt.map((k) => k + 1), split };
+  const at = (n) => (o.valuesAt[n] ?? []).map((k, i) => [k + 1, o.values[n][i]]);
+  const patterns = given ? [...at('e'), ...at('regexp')] : o.posAt.slice(0, 1).map((k) => [k + 1, o.pos[0]]);
+  return { paths: o.pos.slice(first), patterns: new Map(split ? [] : patterns), values: new Set(Object.values(o.valuesAt).flat().map((k) => k + 1)), split };
 }
 
 /** True for a folder, false for a file, null when nothing is there. */
@@ -1283,10 +1291,10 @@ function globName(seg) {
   return (name) => res.some((re) => re.test(name));
 }
 
-/** What one name of a glob matches in dir: like the shell, hidden names only when the name starts with a dot, or with `hidden`. */
+/** What one name of a glob matches in dir: like the shell, hidden names only when the name starts with a dot, or with `hidden` (then only what is there). */
 function globIn(dir, seg, cwd, hidden) {
   const join = (n) => (dir.endsWith('/') ? `${dir}${n}` : `${dir}/${n}`);
-  if (!/[*?[]/.test(seg)) return [join(seg)];
+  if (!/[*?[]/.test(seg)) return hidden && !fs.existsSync(toAbsolute(join(seg), cwd)) ? [] : [join(seg)];
   const read = (d) => {
     try {
       return fs.readdirSync(toAbsolute(d, cwd), { withFileTypes: true }).filter((e) => hidden || seg.startsWith('.') || !e.name.startsWith('.'));
@@ -1398,9 +1406,8 @@ function evalSecrets(cmd, ctx, state, out) {
   const o = isSearch ? parseOpts(cmd.argv.slice(1), spec) : null;
   const words = isSearch ? searchWords(o, spec, cmd, ctx, state) : null;
   if (READERS.has(b)) {
-    for (const a of pathArgs(cmd.argv, words?.patternsAt)) {
-      // A PowerShell command matches dot files with `*`; grep and rg are programs that do not.
-      const hit = secretHit(a, ctx, state.cwd, ps && !isSearch);
+    for (const a of pathArgs(cmd.argv, words)) {
+      const hit = secretHit(a, ctx, state.cwd, ps && PS_READERS.has(b));
       if (hit) {
         deny(hit);
         break;

@@ -10,8 +10,8 @@ The guard. These commands pass in 1.0.1 and are refused again, or for the first 
 - Any command after an option named like a member of a JavaScript object: `grep "--constructor=" f; cat .env`
   made the guard fail, and by day a failing guard lets a read through.
 - In PowerShell, a wildcard behind another one that matches a dot file: `Get-Content apps/*/*`,
-  `Get-Content apps/*/*env`, `Copy-Item apps/*/*.local out`. `grep` and `rg` do not match dot files there and are
-  checked as before.
+  `Get-Content apps/*/*env`, `Copy-Item apps/*/*.local out`. Programs such as `grep`, `rg` and `head` do not
+  match dot files there and are checked as before.
 - A commit message or pull request text that credits a run: "Automated run (`claude -p`)". "Run", "start",
   "call", "type" and "launch" count as telling the reader to run the command only when it follows without
   parentheses ("run `claude -p`").

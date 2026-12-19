@@ -1536,7 +1536,17 @@ describe('a recursive search reads the paths it names, and the current folder on
       'grep --exclude-from .env .env README.md',
       'grep -e .env --exclude-from=.env README.md',
       'grep --regexp=.env --regexp .env .env',
+      // a pattern that looks like an option with a value stays checked for that value, as in 1.0.1
+      'grep -e --exclude-from=.env README.md',
+      'rg -n --regexp --ignore-file=.env docs',
+      // -- as the value of an option does not end the options
+      'rg -e -- --glob=.env .',
+      'rg -g -- KEY --ignore-file=.env docs',
+      'grep -e -- --exclude-from=.env README.md',
     ]) test(`denied: ${c}`, () => assert.equal(run(c), 'deny'));
+    for (const c of ['grep -rn -- "--env-file=.env" docs', 'grep -n -e "--env-file" -- README.md', 'grep --regexp=.env README.md']) {
+      test(`allowed: ${c}`, () => assert.equal(run(c), 'allow'));
+    }
   });
   test('a word that may split is found by its place too, when a path is spelled like it', () => {
     const split = fakeRepo('superflow-search-split-');
@@ -1577,7 +1587,14 @@ describe('a recursive search reads the paths it names, and the current folder on
       'Get-Content apps/**/*env',
       'Get-Content */*/*env',
       'Select-String KEY apps/*/*env',
+      'sls KEY apps/*/*env',
       'Copy-Item apps/*/*env out',
+      'copy apps/*/*env out',
+      'cp apps/*/*env out',
+      'Move-Item apps/*/*env out',
+      'move apps/*/*env out',
+      'mv apps/*/*env out',
+      'more apps/*/*',
       'Get-Content deploy/*/id_*',
     ]) test(`denied: ${c}`, () => assert.equal(ps(c), 'deny'));
     test('denied: the same from bash', () => assert.equal(run('pwsh -Command "Get-Content apps/*/*env"'), 'deny'));
@@ -1586,8 +1603,12 @@ describe('a recursive search reads the paths it names, and the current folder on
       'Get-Content apps/*/page.*',
       'Get-Content apps/*/*.tsx',
       'Copy-Item infra/*/*.tf out',
-      // grep is a program: the one of Git for Windows expands the wildcard itself, without the dot files
+      // programs: those of Git for Windows expand the wildcard themselves, without the dot files
       'grep -n x apps/*/*env',
+      'head -n 5 deploy/*/*',
+      'tail apps/*/*env',
+      "sed -n '1,5p' deploy/*/*",
+      'less deploy/*/*',
     ]) test(`allowed: ${c}`, () => assert.equal(ps(c), 'allow'));
     for (const c of ['cat apps/*/*env', 'cp deploy/*/id_* out']) test(`allowed in bash, where it does not: ${c}`, () => assert.equal(run(c), 'allow'));
     test('a hidden folder with more names than one glob may give does not hide the other matches', () => {
@@ -1596,7 +1617,20 @@ describe('a recursive search reads the paths it names, and the current folder on
       for (let k = 0; k < 5100; k++) fs.writeFileSync(path.join(store, '.store', 'x', `f${k}.key`), '');
       fs.mkdirSync(path.join(store, 'infra', 'prod'), { recursive: true });
       fs.writeFileSync(path.join(store, 'infra', 'prod', 'tls.key'), '');
-      assert.equal(check('Get-Content */*/*.key', { cwd: store, config: configFor(store), dialect: 'powershell' }), 'deny');
+      const at = (c) => check(c, { cwd: store, config: configFor(store), dialect: 'powershell' });
+      for (const c of ['Get-Content */*/*', 'Get-Content */*/*y']) assert.equal(at(c), 'deny', c);
+    });
+    test('a name behind a hidden folder counts only when it is there', () => {
+      const all = fakeRepo('superflow-ps-vault-');
+      for (const name of ['.vault/token.txt', '.vault/old/token.txt', 'app/package.json']) {
+        fs.mkdirSync(path.dirname(path.join(all, name)), { recursive: true });
+        fs.writeFileSync(path.join(all, name), 'X=1\n');
+      }
+      const config = configFor(all, { ...PROJECT, guard: { ...PROJECT.guard, secrets: ['.vault/**'] } });
+      const at = (c) => check(c, { cwd: path.join(all, 'app'), config, dialect: 'powershell' });
+      assert.equal(at('Get-Content ../*/package.json'), 'allow');
+      assert.equal(at('Get-Content ../*/token.txt'), 'deny');
+      assert.equal(at('Get-Content ../*/old/token.txt'), 'deny');
     });
   });
   test('a wildcard that matches node_modules does not scan it', () => {
