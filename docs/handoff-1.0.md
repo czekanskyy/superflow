@@ -345,7 +345,7 @@ Taken up for 1.0.2, each with its scope, its "Not seen" list and its rounds in t
 - #53, the guard: `worktree.root` resolves against the main checkout as well.
 - #52: `build` and `prove` name the slot after the worktree's folder, and the schema and the example tell a
   teardown to check `{path}`.
-- The PR of this change, docs only: the update steps of the README and of the 1.0.1 entry (every project's
+- #54, docs only: the update steps of the README and of the 1.0.1 entry (every project's
   pin, scope `local`, `claude plugin list --json`), and two statements of that entry that were too narrow.
 
 For a later version (nothing below is started; every guard change gets a scope list and a "Not seen" list
@@ -360,6 +360,9 @@ first):
 - The guard, reads of secret files:
   - PowerShell, other ways to write a path behind two wildcards: `\\.\C:\...`, `//?/C:/...`,
     `Microsoft.PowerShell.Core\FileSystem::C:/...`, and `. cat apps/*/*env`.
+  - PowerShell forms that pass with one wildcard and with two: a wildcard right behind the drive
+    (`C:*/web/*env`), a path after `Push-Location` (after `cd` it is followed), and
+    `Get-Content (Resolve-Path apps/web/*)`.
   - PowerShell: `-Filter`, `-Include` and `-Exclude` are not read, so `Copy-Item apps/*/* out -Filter *.tsx` is
     refused when a secret lies there. The form with one wildcard was refused before #51 too.
   - `rg KEY -gapps/web/.env`: the value attached to the short option is not seen, while `-g apps/web/.env` is.
@@ -379,6 +382,12 @@ first):
     included (not run).
   - PowerShell does not match a leading dot with `?`, or with a set that no `*` follows. The guard counts these
     names, so `Get-Content */?env` is refused and reads nothing.
+- The guard, `git worktree remove` (#53, round 1, all minor):
+  - A repository made with `--separate-git-dir` whose git folder is itself named `.git`: the folder that one lies
+    in is taken for the main checkout. `mainCheckout` in `lib/night.mjs` goes by the name only.
+  - No test fails without the check that a root exists (a main checkout without a `worktree.root` folder, the
+    session in a linked checkout outside that has one), and three of the new tests fail when TEMP is an 8.3
+    path: wrap their folders in `fs.realpathSync.native`.
 - The guard, text that names a `claude` command: "Automated run `claude -p`" without the parentheses passes,
   as in 1.0.1. A list of words before "run" was tried in #51 and dropped: it refused "First run
   `claude -p`" and still missed quoted forms. With the parentheses a plain mention is refused too
