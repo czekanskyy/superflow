@@ -1595,6 +1595,7 @@ describe('a recursive search reads the paths it names, and the current folder on
       'move apps/*/*env out',
       'mv apps/*/*env out',
       'more apps/*/*',
+      'Microsoft.PowerShell.Management\\Get-Content apps/*/*env',
       // ** is * in PowerShell, in the last name too
       'Get-Content apps/*/**',
       'Get-Content apps\\*\\**',
@@ -1620,6 +1621,9 @@ describe('a recursive search reads the paths it names, and the current folder on
       'tail apps/*/*env',
       "sed -n '1,5p' deploy/*/*",
       'less deploy/*/*',
+      'cat.exe apps/*/*env',
+      '& "C:/Program Files/Git/usr/bin/cat.exe" apps/*/*env',
+      '& "C:\\Program Files\\Git\\usr\\bin\\cp.exe" deploy/*/* out',
     ]) test(`allowed: ${c}`, () => assert.equal(ps(c), 'allow'));
     for (const c of ['cat apps/*/*env', 'cp deploy/*/id_* out']) test(`allowed in bash, where it does not: ${c}`, () => assert.equal(run(c), 'allow'));
     test('a hidden folder with more names than one glob may give does not hide the other matches', () => {

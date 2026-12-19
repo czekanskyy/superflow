@@ -1412,7 +1412,8 @@ function evalSecrets(cmd, ctx, state, out) {
   const words = isSearch ? searchWords(o, spec, cmd, ctx, state) : null;
   if (READERS.has(b)) {
     for (const a of pathArgs(cmd.argv, words)) {
-      const hit = secretHit(a, ctx, state.cwd, ps && PS_READERS.has(b));
+      // `cat.exe` or a path names the program, not the command of PowerShell.
+      const hit = secretHit(a, ctx, state.cwd, ps && PS_READERS.has(b) && !/[/:]|\.exe$/i.test(cmd.argv[0]));
       if (hit) {
         deny(hit);
         break;
