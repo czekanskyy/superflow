@@ -887,17 +887,28 @@ describe('night skills on one night branch (criteria 18, 19, 23)', () => {
   test('by day too the slot is the name of the folder: a second implementer or a second proof never asks for the slot of the first', () => {
     const build = read('build').replace(/\s+/g, ' ');
     assert.match(build, /If `worktree\.setup` is set, tell it to run it \(with `\{slot\}` = the folder name of its own worktree and `\{path\}` = that worktree's path\) before anything else/);
-    // Every skill that runs it names the folder, and none the slug or a fixed name.
-    for (const skill of fs.readdirSync(SKILLS)) {
-      const text = read(skill).replace(/\s+/g, ' ');
-      for (const [, name] of text.matchAll(/`\{slot\}`(?: =)? (.{0,40})/g)) assert.match(name, /folder('s)? name|its folder's name/, `${skill}: ${name}`);
+    // Every skill and agent that runs it names the folder right there, and none the slug or a fixed name.
+    const agents = path.join(PLUGIN, 'agents');
+    const texts = [...fs.readdirSync(SKILLS).map((s) => [s, read(s)]), ...fs.readdirSync(agents).map((a) => [a, fs.readFileSync(path.join(agents, a), 'utf8')])];
+    const run = /\brun `worktree\.setup`|`worktree\.setup` (?:there )?(?:is|if) set/gi;
+    let places = 0;
+    for (const [name, raw] of texts) {
+      const text = raw.replace(/\s+/g, ' ');
+      for (const [, slot] of text.matchAll(/`\{slot\}`(?: =)? (.{0,40})/g)) assert.match(slot, /folder(?:'s)? name/, `${name}: ${slot}`);
+      for (const m of text.matchAll(run)) {
+        places += 1;
+        assert.match(text.slice(m.index, m.index + 160), /`\{slot\}`/, `${name} runs the setup and does not name the slot: ${text.slice(m.index, m.index + 80)}`);
+      }
     }
+    assert.ok(places >= 5, `${places} places run the setup`);
   });
 
   test('the schema and the example say that a teardown checks the folder, since two clones can give one slot name', () => {
     const { setup, teardown } = JSON.parse(fs.readFileSync(path.join(PLUGIN, 'schema', 'workflow.schema.json'), 'utf8')).properties.worktree.properties;
     assert.match(setup.description, /\{slot\} is the name of the worktree's folder/);
-    assert.doesNotMatch(setup.description, /slug/);
+    assert.doesNotMatch(setup.description, /slug|never share/);
+    // The one exception to the plain name (slotOf in night-branch.mjs).
+    assert.match(setup.description, /finish writes every run of characters in it other than ASCII letters, digits, _, \. and - as one -/);
     assert.match(teardown.description, /Check \{path\} before it drops anything/);
     const example = JSON.parse(fs.readFileSync(path.join(PLUGIN, '..', '..', 'examples', 'workflow.example.json'), 'utf8'));
     for (const key of ['setup', 'teardown']) assert.match(example.worktree[key], /--slot \{slot\} --path \{path\}/, key);
