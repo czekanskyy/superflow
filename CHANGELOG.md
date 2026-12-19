@@ -62,7 +62,7 @@ claude plugin marketplace update superflow
 claude plugin update superflow@superflow --scope user
 ```
 
-Otherwise:
+Otherwise, or when `claude plugin list` still shows an older version after that:
 
 1. Set the `ref` to `v1.0.1` in every settings file that names the marketplace, also where the entry has none:
    `.claude/settings.json` and `.claude/settings.local.json` of each project, and `~/.claude/settings.json`. Do it in
@@ -75,7 +75,7 @@ Otherwise:
    claude plugin update superflow@superflow --scope <scope>
    ```
 
-Run `claude plugin list` again: no copy may say 1.0.0. Then start a new session.
+Run `claude plugin list` again: no copy may say 1.0.0, except one whose project folder is gone. Then start a new session.
 
 False refusals that are gone:
 
