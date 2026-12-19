@@ -27,6 +27,7 @@ function check(command, opts = {}) {
     tmpDir: opts.tmpDir ?? FAKE_TMP,
     env: opts.env ?? {},
     night: opts.night,
+    dialect: opts.dialect,
   });
   assertNightMode(v);
   return v ? v.decision : 'allow';
@@ -370,6 +371,18 @@ describe('CLAUDE.md and a command of the claude CLI are names, not attribution',
     "gh pr create --title x --body-file - <<'EOF'\nRun `claude plugin install superflow@superflow`, then `claude --version`.\n\n```\nclaude mcp add docs -- npx docs\nclaude -p --plugin-dir plugins/superflow\n```\nBoth are checked by `claude plugin validate --strict`.\nEOF",
     'gh pr create --title x --body "Reproduced with claude -p in a test project"',
     'gh pr create --title x --body "Run claude doctor first, then run claude update"',
+    // verbs that tell the reader to run it
+    "git commit -m 'Run `claude -p` twice'",
+    "git commit -m 'To reproduce, run `claude -p`'",
+    "git commit -m 'Check the gate (run `claude -p` twice)'",
+    "git commit -m 'You can start `claude agents` there'",
+    "git commit -m 'Explain how to run `claude -p` and when they call `claude --resume`'",
+    "git commit -m 'Stop the hook when it runs `claude -p`'",
+    "git commit -m 'Say that the harness calls `claude -p`'",
+    "git commit -m 'Do not run `claude -p` there, and don'\\''t start `claude agents`'",
+    "git commit -m 'Then re-run `claude -p`'",
+    "git commit -m 'Docs say \"run `claude -p`\" now'",
+    "gh pr create --title x --body-file - <<'EOF'\n## How to test\nRun `claude -p` in the folder.\n\n- [ ] Run `claude -p`\n- [x] Start `claude agents`\n* Run `claude --resume`\n1. Run `claude -p`\n2) Call `claude -p`\n| Run `claude -p` | ok |\n\n**Run `claude -p`** and **run** [`claude -p`](https://example.test)\nEOF",
   ]);
   cases('real attribution next to such a name', 'deny', [
     'git commit -m "Shorten CLAUDE.md\n\nCo-Authored-By: Claude <noreply@anthropic.com>"',
@@ -429,6 +442,23 @@ describe('CLAUDE.md and a command of the claude CLI are names, not attribution',
     'git commit -m "Authored-by: claude -p"',
     'git commit -m "Reviewed-by: claude -p"',
     'git commit -m "Fix the importer by claude agents"',
+    // "run", "call" and the like as nouns
+    "git commit -m 'Automated run (`claude -p`)'",
+    "git commit -m 'Automated run `claude -p`'",
+    "git commit -m 'Automated run (claude -p)'",
+    'git commit -m "Automated run claude -p"',
+    "git commit -m 'Result of an automated call (`claude -p`)'",
+    "git commit -m 'Output of a nightly call `claude --model opus`'",
+    "git commit -m 'Automated runs (`claude -p`)'",
+    "git commit -m 'Run (`claude -p`)'",
+    "git commit -m 'From an *automated* run `claude -p`'",
+    "git commit -m 'From an automated **run** `claude -p`'",
+    "git commit -m 'From an (automated) run `claude -p`'",
+    "git commit -m 'Auto-run `claude -p`'",
+    "git commit -m 'Automated re-run `claude -p`'",
+    "git commit -m 'Headless start [`claude -p`](https://example.test)'",
+    "git commit -m 'Scheduled launch `claude agents`'",
+    "gh pr create --title x --body 'Importer fix. Automated run (`claude -p`).'",
   ]);
   cases('the bare name and other products stay refused', 'deny', [
     'git commit -m "See claude docs"',
@@ -1509,7 +1539,80 @@ describe('a recursive search reads the paths it names, and the current folder on
       // a variable that holds an option moves the pattern by one word
       'o=-e; grep -rn "$o" README.md',
       "o='-e'; grep -rn \"${o}\" README.md",
+      // an option value spelled like the pattern is checked: the pattern is left out by its place
+      'rg -n .env -g .env .',
+      'rg .env --glob=.env',
+      'rg --ignore-file=.env .env docs',
+      'rg --ignore-file .env .env docs',
+      'rg --regexp=.env --ignore-file=.env docs',
+      'rg -e .env -g .env docs',
+      'rg -e.env -g .env docs',
+      'grep --exclude-from=.env .env README.md',
+      'grep --exclude-from .env .env README.md',
+      'grep -e .env --exclude-from=.env README.md',
+      'grep --regexp=.env --regexp .env .env',
     ]) test(`denied: ${c}`, () => assert.equal(run(c), 'deny'));
+  });
+  test('a word that may split is found by its place too, when a path is spelled like it', () => {
+    const split = fakeRepo('superflow-search-split-');
+    for (const name of ['a1.md', 'a2.md', 'web/.env']) {
+      fs.mkdirSync(path.dirname(path.join(split, name)), { recursive: true });
+      fs.writeFileSync(path.join(split, name), 'X=1\n');
+    }
+    const at = (c) => check(c, { cwd: split, config: configFor(split) });
+    // The shell makes `-g a1.md a2.md web ...` of it: a2.md is the pattern and web a folder to search.
+    assert.equal(at('rg --hidden -g a* web a*'), 'deny');
+    assert.equal(at('rg --hidden -g "a*" web a*'), 'allow');
+    // ... and the paths are still followed where they lead
+    fs.mkdirSync(path.join(split, 'docs'));
+    assert.equal(at('grep -rn a* docs w*b a*'), 'deny');
+  });
+  describe('an option named like a member of every object does not stop the guard', () => {
+    for (const name of Object.getOwnPropertyNames(Object.prototype)) {
+      for (const c of [`grep "--${name}=" README.md; cat .env`, `grep --${name}=x README.md; cat .env`, `curl --${name}=x http://localhost/; cat .env`, `${name}=1 ls; cat .env`]) {
+        test(`denied: ${c}`, () => assert.equal(run(c), 'deny'));
+      }
+      test(`allowed: grep --${name}=x README.md`, () => assert.equal(run(`grep --${name}=x README.md`), 'allow'));
+    }
+    test('a database URL in a variable of that name is seen', () => {
+      assert.equal(run('__proto__=postgres://u:p@db.example.test/x node migrate.mjs'), 'deny');
+    });
+  });
+  describe('in PowerShell a wildcard matches names that start with a dot, in every name of a path', () => {
+    put('deploy/.ssh/id_rsa');
+    const ps = (c) => run(c, { dialect: 'powershell' });
+    for (const c of [
+      'Get-Content apps/*/*',
+      'Get-Content apps/*/*env',
+      'gc apps\\*\\*v',
+      'cat apps/*/*',
+      'type ./apps/*/*',
+      'Get-Content -Path deploy/*/?*',
+      'Get-Content deploy/*/*',
+      'Get-Content apps/**/*env',
+      'Get-Content */*/*env',
+      'Select-String KEY apps/*/*env',
+      'Copy-Item apps/*/*env out',
+      'Get-Content deploy/*/id_*',
+    ]) test(`denied: ${c}`, () => assert.equal(ps(c), 'deny'));
+    test('denied: the same from bash', () => assert.equal(run('pwsh -Command "Get-Content apps/*/*env"'), 'deny'));
+    for (const c of [
+      'Get-Content docs/*/*.md',
+      'Get-Content apps/*/page.*',
+      'Get-Content apps/*/*.tsx',
+      'Copy-Item infra/*/*.tf out',
+      // grep is a program: the one of Git for Windows expands the wildcard itself, without the dot files
+      'grep -n x apps/*/*env',
+    ]) test(`allowed: ${c}`, () => assert.equal(ps(c), 'allow'));
+    for (const c of ['cat apps/*/*env', 'cp deploy/*/id_* out']) test(`allowed in bash, where it does not: ${c}`, () => assert.equal(run(c), 'allow'));
+    test('a hidden folder with more names than one glob may give does not hide the other matches', () => {
+      const store = fakeRepo('superflow-ps-store-');
+      fs.mkdirSync(path.join(store, '.store', 'x'), { recursive: true });
+      for (let k = 0; k < 5100; k++) fs.writeFileSync(path.join(store, '.store', 'x', `f${k}.key`), '');
+      fs.mkdirSync(path.join(store, 'infra', 'prod'), { recursive: true });
+      fs.writeFileSync(path.join(store, 'infra', 'prod', 'tls.key'), '');
+      assert.equal(check('Get-Content */*/*.key', { cwd: store, config: configFor(store), dialect: 'powershell' }), 'deny');
+    });
   });
   test('a wildcard that matches node_modules does not scan it', () => {
     const deps = fakeRepo('superflow-search-deps-');
