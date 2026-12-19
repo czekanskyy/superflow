@@ -360,12 +360,15 @@ first):
   - `grep --context KEY .env`: GNU grep reads nothing, BSD grep may read the file (not run).
   - With more than 5000 names behind a wildcard a reader is checked for the names before the dot files
     only, or for none.
-  - PowerShell: a list with a comma and no space is read as one word, so `Get-Content docs/a.md,.env` passes
-    (with a space after the comma it is refused). Found in the review of #51, the same in 1.0.1.
+  - PowerShell: the commas of a list stay in the words, so only an item that stands last, after a space, is
+    seen. `Get-Content docs/a.md,.env` and `Get-Content .env, docs/a.md` pass; `Get-Content docs/a.md, .env`
+    is refused. Found in the review of #51, the same in 1.0.1.
+  - PowerShell reads `!` and `^` at the start of a set as plain characters, so `[!.]*` matches `.env`. #51 reads
+    them so behind another wildcard only: `Get-Content apps/web/[!.]*` still passes.
   - PowerShell on Linux and macOS expands a wildcard itself for programs such as `grep` and `head`, dot files
     included (not run).
-  - PowerShell does not match a leading dot with `?` and reads `^` in `[^x]` as a plain character. The guard
-    counts more there, so `Get-Content */?env` is refused and reads nothing.
+  - PowerShell does not match a leading dot with `?`, or with a set that no `*` follows. The guard counts these
+    names, so `Get-Content */?env` is refused and reads nothing.
 - The guard, text that names a `claude` command: "Automated run `claude -p`" without the parentheses passes,
   as in 1.0.1. A list of words before "run" was tried in #51 and dropped: it refused "First run
   `claude -p`" and still missed quoted forms. With the parentheses a plain mention is refused too
