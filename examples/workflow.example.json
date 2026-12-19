@@ -147,7 +147,7 @@
   "worktree": {
     "root": "../acme-store-worktrees",
     "setup": "node scripts/worktree-setup.mjs --slot {slot} --path {path}",
-    "teardown": "node scripts/worktree-teardown.mjs --slot {slot}",
+    "teardown": "node scripts/worktree-teardown.mjs --slot {slot} --path {path}",
     "sync": "pnpm install --frozen-lockfile && pnpm payload migrate"
   },
   "docs": {

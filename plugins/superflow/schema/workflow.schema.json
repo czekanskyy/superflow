@@ -315,8 +315,8 @@
       "additionalProperties": false,
       "properties": {
         "root": { "type": "string", "description": "Parent folder for task worktrees, relative to the repo." },
-        "setup": { "type": ["string", "null"], "description": "Command run inside a new worktree. Placeholders: {slot}, {path}. A night run uses the name of the worktree's folder as the slot, so no two of its worktrees share one; by day build uses the task's slug. A setup that takes something that stays needs teardown too: each night has a slot of its own." },
-        "teardown": { "type": ["string", "null"], "description": "Command that gives back what setup took for a slot, run inside the worktree before it is removed. Placeholders: {slot}, {path}. Only night-branch.mjs finish runs it, for its own worktree and for at most 5 minutes, never in a leftover one that has changes or a lock or that git cannot read; a failure is logged." },
+        "setup": { "type": ["string", "null"], "description": "Command run inside a new worktree. Placeholders: {slot}, {path}. {slot} is the name of the worktree's folder (the last part of its path), by day and at night. night-branch.mjs finish writes every run of characters in it other than ASCII letters, digits, _, . and - as one -. A setup that takes something that stays needs teardown too: each night has a slot of its own. The slots of other worktrees (build, prove, the tasks of a night) are not given back by Superflow yet." },
+        "teardown": { "type": ["string", "null"], "description": "Command that gives back what setup took for a slot, run inside the worktree before it is removed. Placeholders: {slot}, {path}. Only night-branch.mjs finish runs it, for its own worktree and for at most 5 minutes, never in a leftover one that has changes or a lock or that git cannot read; a failure is logged. Check {path} before it drops anything, not only {slot}: two clones can give their worktrees the same name, and the teardown also runs after a setup that was refused." },
         "sync": { "type": ["string", "null"], "description": "Command run after rebasing onto a fresh integration branch." }
       }
     },

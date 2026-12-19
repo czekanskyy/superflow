@@ -167,11 +167,10 @@ into the night branch ("depends on <id>"), and turned a stale `running` task int
      `git reset --hard <branch>` (the task branch: the repository shares it, but it is checked out in
      the task worktree, so never switch to it), and run `worktree.setup` if set, with `{slot}` = the
      folder name of its own worktree and `{path}` = that worktree's path, never the slot of the task
-     worktree (a project may tie a slot to one folder; this wins over the slug `build` names); then
-     implement and commit there, and never push. When it returns, run the routed skill's return checks (commits,
-     test first) on its own commits, `git log --oneline <remote>/<night>..<its last commit>`, before
-     anything comes over: a send-back at that point skips the reset below, so it can rewrite its
-     commits. Then bring them onto the task branch with
+     worktree (a project may tie a slot to one folder); then implement and commit there, and never
+     push. When it returns, run the routed skill's return checks (commits, test first) on its own commits,
+     `git log --oneline <remote>/<night>..<its last commit>`, before anything comes over: a send-back at
+     that point skips the reset below, so it can rewrite its commits. Then bring them onto the task branch with
      `git -C "<worktree>" merge --ff-only <its last commit>` (the literal path and SHA); anything
      but a fast-forward: defer (category blocked). A later round sent to the same implementer
      (SendMessage: a red gate, review findings) starts with `git reset --hard <branch>` only, since

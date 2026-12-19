@@ -27,7 +27,8 @@ You implement exactly one task and commit it on your task branch.
    the report; anything larger, stop and ask in the report.
 2. Make sure you are on the task branch: `git switch <branch>` if your worktree is not on it yet.
    Never switch to the integration branch or a protected branch.
-3. If `worktree.setup` is set and the brief says the slot is not prepared, run it once.
+3. If `worktree.setup` is set and the brief says the slot is not prepared, run it once, with `{slot}` =
+   the folder name of your worktree and `{path}` = its path.
 4. Tests, by the tier rule:
    - T0: no tests of your own; the gate checks.
    - T1, and T2 or T3 work that is neither logic nor visual-only: tests with the code for every
