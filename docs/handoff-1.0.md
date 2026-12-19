@@ -359,7 +359,7 @@ first):
   `switch`, `function f { }`, `@( )` and `ForEach-Object { }`, after `return`, in `if ($x = Get-Content .env)` and in
   `foreach ($l in Get-Content .env)`. On their own each of them is judged as usual, and `$x = (Get-Content .env)`,
   `$x = & cat .env` and the bodies of `if` and `foreach` are seen too. The same in 1.0.0
-  and 1.0.1, and not named in the README. Found in the fifth review of #51, measured with `evaluateBash`.
+  and 1.0.1; the README names it since 1.0.2. Found in the fifth review of #51, measured with `evaluateBash`.
 - The guard, reads of secret files:
   - PowerShell, other ways to write a path with one wildcard or more: `//?/C:/.../*env` and
     `Microsoft.PowerShell.Core\FileSystem::C:/.../*env` pass. So does `. cat apps/*/*env`, with two.
@@ -376,8 +376,8 @@ first):
   - `grep --context KEY .env`: GNU grep reads nothing, BSD grep may read the file (not run).
   - With more than 5000 names behind a wildcard a reader is checked for the names before the dot files
     only, or for none.
-  - PowerShell: the commas of a list stay in the words, so only an item that stands last, after a space, is
-    seen. `Get-Content docs/a.md,.env` and `Get-Content .env, docs/a.md` pass; `Get-Content docs/a.md, .env`
+  - PowerShell: the commas of a list stay in the words, so a file is missed when a comma touches its name.
+    `Get-Content docs/a.md,.env` and `Get-Content .env, docs/a.md` pass; `Get-Content docs/a.md, .env`
     is refused. Found in the review of #51, the same in 1.0.1.
   - PowerShell reads `!` and `^` at the start of a set as plain characters, so `[!.]*` matches `.env`. #51 reads
     them so behind another wildcard only: `Get-Content apps/web/[!.]*` still passes.
