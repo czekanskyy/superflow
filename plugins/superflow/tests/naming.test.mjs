@@ -51,20 +51,20 @@ function trackedFiles() {
 }
 
 describe('manifests', () => {
-  test('the marketplace is superflow and lists plugin superflow 1.0.1 from plugins/superflow', () => {
+  test('the marketplace is superflow and lists plugin superflow 1.0.2 from plugins/superflow', () => {
     const market = readJson(path.join(REPO, '.claude-plugin', 'marketplace.json'));
     assert.equal(market.name, 'superflow');
-    assert.equal(market.metadata.version, '1.0.1');
+    assert.equal(market.metadata.version, '1.0.2');
     assert.equal(market.plugins.length, 1);
     assert.equal(market.plugins[0].name, 'superflow');
     assert.equal(market.plugins[0].source, './plugins/superflow');
-    assert.equal(market.plugins[0].version, '1.0.1');
+    assert.equal(market.plugins[0].version, '1.0.2');
   });
 
-  test('the plugin manifest names superflow 1.0.1 and the superflow repository', () => {
+  test('the plugin manifest names superflow 1.0.2 and the superflow repository', () => {
     const plugin = readJson(path.join(PLUGIN, '.claude-plugin', 'plugin.json'));
     assert.equal(plugin.name, 'superflow');
-    assert.equal(plugin.version, '1.0.1');
+    assert.equal(plugin.version, '1.0.2');
     assert.equal(plugin.homepage, 'https://github.com/czekanskyy/superflow');
     assert.equal(plugin.repository, 'https://github.com/czekanskyy/superflow');
   });

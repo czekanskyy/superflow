@@ -1,6 +1,38 @@
 # Changelog
 
-## Unreleased
+## 1.0.2
+
+Fixes of the guard, of the slot names for `worktree.setup` and of the last gate of a night. Please update:
+the guards of 1.0.0 and 1.0.1 still let some commands read a secret file (below).
+
+If your only copy is at scope `user` and no settings file gives the marketplace a `ref` (the README's "Install"), run:
+
+```text
+claude plugin marketplace update superflow
+claude plugin update superflow@superflow --scope user
+```
+
+Otherwise, or when `claude plugin list` still shows an older version after that:
+
+1. Set the `ref` to `v1.0.2` in every settings file that names the marketplace, also where the entry has none:
+   `.claude/settings.json` and `.claude/settings.local.json` of each project, and `~/.claude/settings.json`. Do it in
+   the first one also when you use a copy of your own in that project: the next person installs what it says.
+2. Run `claude plugin list`. For every copy of Superflow on it, run these two commands with the scope of that copy
+   (`project`, `user` or `local`), in the folder of its project (`claude plugin list --json` names it, `projectPath`):
+
+   ```text
+   claude plugin marketplace add czekanskyy/superflow#v1.0.2 --scope <scope>
+   claude plugin update superflow@superflow --scope <scope>
+   ```
+
+Run `claude plugin list` again: every copy says 1.0.2, except one whose project folder is gone. Then start a new session.
+
+If your project sets `worktree.setup`, look at it before the next task: it now gets the name of the worktree's
+folder as `{slot}` in every place ("Night mode" and "Worktrees by day" below).
+
+Still open in 1.0.2, as in 1.0.0 and 1.0.1: in PowerShell the guard does not see a command behind an assignment, in
+`try { }` and in a few other places. `$x = Get-Content .env` and, at night, `$x = git push origin main` pass. The
+plugin's README lists them.
 
 The guard. The first four pass in 1.0.1 and are refused again, or for the first time (PowerShell):
 
