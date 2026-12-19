@@ -65,11 +65,17 @@ settings and the steps to take by hand. Changes per release are in [CHANGELOG.md
    }
    ```
 
-   Updating the plugin is then a normal pull request in your project that moves the `ref`. Once it is
-   merged, each teammate repeats the first command of step 3 with the new ref and runs
-   `claude plugin update superflow@superflow --scope project`. If your user settings name the
-   marketplace too, move the `ref` there first. A copy you installed for yourself is not updated by
-   this: if `claude plugin list` shows one at scope `user`, run both commands with `--scope user` too.
+   Updating the plugin is then a normal pull request in your project that moves the `ref`. Make it in
+   every project that names one, also when you use a copy of your own there: the next person installs
+   what the `ref` says. Once it is merged, each teammate repeats the first command of step 3 with the
+   new ref and runs `claude plugin update superflow@superflow --scope project`. If your user settings
+   name the marketplace too, move the `ref` there first.
+
+   A copy you installed for yourself is not updated by this. `claude plugin list` shows the scope of
+   every copy on your machine, and `claude plugin list --json` also the project it belongs to
+   (`projectPath`). For one at scope `user`, run both commands with `--scope user` too. For one at scope
+   `local`, run `claude plugin update superflow@superflow --scope local` in its project folder after the
+   first command.
 
 3. **Each teammate installs it once,** in the project folder, with the ref of step 2:
 

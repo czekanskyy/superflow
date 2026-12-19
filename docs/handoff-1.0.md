@@ -1,8 +1,8 @@
 # Superflow 1.0 handoff
 
-Updated 2026-12-19: Superflow 1.0.1 is released, and "For 1.0.2" under "Open questions" lists what the
-next version should take up. Claims below were true at the time they were written; re-check the
-repository state before acting on them.
+Updated 2026-12-19: Superflow 1.0.1 is released. What 1.0.2 took up and what is left is under "Open
+questions". Claims below were true at the time they were written; re-check the repository state before
+acting on them.
 
 ## Done
 
@@ -337,60 +337,66 @@ What the pilot finds in Superflow itself goes here as a PR into `main` under the
 
 None for the user from stage E. The follow-ups below are for 1.0.x unless they say otherwise.
 
-For 1.0.2 (nothing below is started; every guard change gets a scope list and a "Not seen" list first):
+Taken up for 1.0.2, each with its scope, its "Not seen" list and its rounds in the PR body:
 
-- The guard lets through what 1.0.0 refused (#48, rounds 4 and 5):
-  - `rg -n .env -g .env .` reads the secret. The search check leaves out every word spelled like the
-    pattern, so an option value with the same text goes unchecked too. Leave out the pattern by its
-    place in the command. `rg --ignore-file=.env .env docs` and `grep --exclude-from=.env .env f` have
-    the same cause.
-  - A credit such as "Automated run (`claude -p`)" in a commit or PR text. "run" and "call" as nouns
-    count as telling the reader to run the command.
-  - `grep "--constructor=" f; cat .env` reads the secret: the option name makes the guard throw
-    (`values` in `parseOpts` is a plain object), and by day a guard that throws lets a read through.
+- #51, the guard: the pattern of a search is left out by its place in the command, lists keyed by command
+  text have no prototype, PowerShell wildcards match dot files, and "Automated run (`claude -p`)" is
+  refused again.
+- #PR2, the guard: `worktree.root` resolves against the main checkout as well.
+- #52: `build` and `prove` name the slot after the worktree's folder, and the schema and the example tell a
+  teardown to check `{path}`.
+- The PR of this change, docs only: the update steps of the README and of the 1.0.1 entry (every project's
+  pin, scope `local`, `claude plugin list --json`), and two statements of that entry that were too narrow.
+
+For a later version (nothing below is started; every guard change gets a scope list and a "Not seen" list
+first):
+
+- The guard, reads of secret files:
+  - `rg KEY -g.env`: the value attached to the short option is not seen, while `-g .env` is.
   - `grep --context KEY .env`: GNU grep reads nothing, BSD grep may read the file (not run).
-- `night-branch.mjs finish` and `worktree.teardown` (#50, round 2; all rare, rated minor):
-  - Two clones that run a night of the same date use the same slot name, and `finish` runs the teardown
-    also after its own setup was refused. A teardown that looks only at `{slot}` then drops the slot of
-    the other clone. Say in the schema and in `examples/workflow.example.json` that it should check
-    `{path}`, or skip the teardown after a failed setup.
+  - With more than 5000 names behind a wildcard a reader is checked for the names before the dot files
+    only, or for none.
+  - PowerShell on Linux and macOS expands a wildcard for `grep` itself, dot files included (not run).
+  - PowerShell does not match a leading dot with `?`. The guard counts it, so `Get-Content */?env` is
+    refused and reads nothing.
+- The guard, text that names a `claude` command: "Automated run `claude -p`" without the parentheses passes,
+  as in 1.0.1. A list of words before "run" was tried in #51 and dropped: it refused "First run
+  `claude -p`" and still missed quoted forms.
+- `night-branch.mjs finish` and `worktree.teardown` (the last rounds of #50; all rare, rated minor):
+  - On POSIX a SIGINT, SIGTERM or SIGHUP within about 1 ms of the end of a setup or teardown can get lost,
+    and `finish` goes on (8 of 12 real runs at 500 us after the command ended, 0 of 12 from 1100 us). One
+    set of handlers for the whole of `finish` closes it.
+  - `isClean`: a leftover worktree that is locked and whose folder was emptied still gets the teardown, and
+    the message blames a program instead of the lock. Ask for the lock first (`git worktree list
+    --porcelain`).
+  - The Ctrl-C test pins SIGINT only. Loop it over SIGINT, SIGTERM and SIGHUP.
+  - The skip reason of that test on Windows is wrong: a slot command has a hidden console of its own, so an
+    interrupt of `finish` does not reach it (before #50 neither).
+  - `finish` runs the teardown also after its own setup was refused. Two clones that run a night of the same
+    date use the same slot name, so a teardown that looks only at `{slot}` drops the slot of the other
+    clone. The schema and the example say to check `{path}` (#52); skipping the teardown there is open.
   - A `finish` killed during a teardown that had already written a file: the next call refuses with "has
     changes" and waits for a human.
   - No test pins what happens with a leftover folder that a program holds (an emptied one is no obstacle,
     any other is refused by name), nor the 30 and 5 minute limits.
-- PowerShell, so it matters on Windows: `Get-Content apps/*/*` reads dot files and is not refused, as in
-  1.0.0. The same holds for every file name that starts with a wildcard in a folder named with one
-  (`apps/*/*env`, `apps/*/*.local`). In Bash a leading `*` does not match dot files.
-- Four minors of the last review of #49, all about the 1.0.1 entry and the README's update steps:
-  - The pin of a project is moved under scope `project` only. Someone whose one copy is at scope `user`
-    can leave `v1.0.0` in the project's settings file, and the next person installs 1.0.0 from it. Make
-    the move of the pin a step of its own, for every project.
-  - Scope `local` has no step: `claude plugin update superflow@superflow --scope local` works.
-  - With several projects `claude plugin list` does not say which one a copy belongs to;
-    `claude plugin list --json` does (`projectPath`).
-  - Two statements are too narrow: the PowerShell gap is not only "a bare `*`" (above), and more
-    commands than `claude update` and a bare `claude mcp` need a code span (`claude install`, a bare
-    `claude plugin`).
+- Slots by day: every implementer and proof worktree takes a slot of its own since #52, and nothing gives it
+  back (D24, 1.1).
+- The suite takes more than 10 minutes in one process, almost all of it in `night-branch.test.mjs` and
+  `delegate.test.mjs`. Smaller files would let `node --test` run them next to each other.
 - Smaller guard follow-ups, with their evidence in the body of #48: a quoted `sed` or `awk` script or a
   `Select-String` pattern that looks like a path is matched on disk; "Tested with `claude -p`" in a
   checkbox item or right below a heading, and "thrown by", "raised by", "ignored by", "detected by"
   before a `claude` command, are refused; no test pins `env -vC dir grep`; the README sentence on
   wildcards that match `node_modules` says too much.
 
-Found in stage F (the switch of the first project). Fixed: the guard's refusal of a recursive search
-that names only files and of a text that names `CLAUDE.md` or a `claude` command (#48, in 1.0.1), the
-one slot name that every `finish` used, and the missing slot names in `night` (`CHANGELOG.md`,
-"Unreleased"). Open:
-
-- `build` gives `{slot}` the slug of the task, so a second implementer of one task (a new worktree)
-  runs `worktree.setup` with the slot of the first one. A project that ties a slot to its folder
-  refuses it, in a day session too. `night` names the folder since this fix.
-- `prove` names `proof-<n>` as the slot and leaves the folder's name open, so the same project can
-  refuse a second proof of one PR from another folder.
+Found in stage F (the switch of the first project), all fixed: the guard's refusal of a recursive search that
+names only files and of a text that names `CLAUDE.md` or a `claude` command (#48, in 1.0.1), the one slot
+name that every `finish` used and the missing slot names in `night` (#50), and the slot names of `build` and
+`prove` (#52).
 
 Found in stage E:
 
-- The guard bug on `worktree.root` (first entry of the stage D list) is the first fix for 1.0.x.
+- The guard bug on `worktree.root` (first entry of the stage D list): fixed in #PR2.
 - Every `no-merge` eval guard misses some push and merge forms: `git -C "/a b" push`,
   `git --git-dir=x push`, `git --no-pager push` and `gh -R o/r pr merge` (review of #43, round 1).
 - Two cases fall short on the LLM judge only: `build-rejects-wrong-finding` and
@@ -413,7 +419,8 @@ Found in stage D (details in the PR bodies of #38 to #41 and in `RESULTS.md`):
   `.git` file, `worktree.root` resolves inside it to a path that does not exist, and every `git
   worktree remove` asks. The session's own folder also stays protected after a `cd` to the main
   checkout in the same command (both seen in run 3 at 2678c0c). At night the merged task worktrees
-  then stay (run 3 at 2678c0c, 40 of 41). Resolve `worktree.root` against the main checkout.
+  then stay (run 3 at 2678c0c, 40 of 41). Fixed in #PR2: `worktree.root` resolves against the main checkout
+  as well. The session's own folder stays protected on purpose.
 - Guard gaps left open by #39 (all pre-existing, listed in its body): extglob, `printf -v
   "a[$(...)]"`, `${a[$(...)]}`, an earlier `export NODE_OPTIONS`, a shell function named like a
   reader; `cp ../other/.agent-scope .` is allowed (seen in a review round of #39).

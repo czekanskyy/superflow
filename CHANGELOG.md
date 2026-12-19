@@ -26,14 +26,16 @@ commands read a secret file, above all in two cases.
   `grep "[" notes.md; cat .env` reads the secret. The word is read as plain text now.
 - A wildcard in the folder and in the file name at once, as in `cat apps/*/.env*`, passes in 1.0.0.
   `cat`, `head`, `cp`, a plain `grep` and the other readers are now checked for the files such a path
-  matches. Still open: in PowerShell a bare `*` also matches dot files, and `Get-Content apps/*/*` is not
-  refused for them.
+  matches. Still open in 1.0.1: in PowerShell a wildcard also matches names that start with a dot, and
+  `Get-Content apps/*/*` or `Get-Content apps/*/*env` is not refused for them.
 
 To update, run `claude plugin list`. It names the scope of every copy of Superflow on your machine, and each
 copy needs its own update:
 
-- Scope `project`: set the `ref` in the project's `.claude/settings.json` to `v1.0.1`, and before that in your
-  user settings, if they name the marketplace too. Then everyone runs once in the project folder:
+- Every project whose `.claude/settings.json` names `v1.0.0`: set that `ref` to `v1.0.1`, also when your own copy is
+  at scope `user`. Otherwise the next person who installs from it gets 1.0.0.
+- Scope `project`: after that, and after the same change in your user settings if they name the marketplace too,
+  everyone runs once in the project folder:
 
   ```text
   claude plugin marketplace add czekanskyy/superflow#v1.0.1 --scope project
@@ -54,7 +56,10 @@ copy needs its own update:
   claude plugin update superflow@superflow --scope user
   ```
 
-Run `claude plugin list` again: no copy may say 1.0.0. Then start a new session.
+- Scope `local`: as scope `project`, with `--scope local` in the second command.
+
+Run `claude plugin list` again: no copy may say 1.0.0. With several projects, `claude plugin list --json` shows
+which one a copy belongs to (`projectPath`). Then start a new session.
 
 False refusals that are gone:
 
@@ -67,8 +72,8 @@ False refusals that are gone:
   search without a path, or with one the guard cannot place, still counts as a search of the folders it
   names, or of the current folder when it names none.
 - A commit message or pull request text may name `CLAUDE.md` and a command that manages the `claude` CLI,
-  such as `claude plugin validate` or `claude --version`. `claude update` and a bare `claude mcp` need a code
-  span. A command that starts a session (`claude -p`, `claude agents`) may be named where the text says to
+  such as `claude plugin validate` or `claude --version`. What could be plain English needs a code span:
+  `claude update`, `claude install`, a bare `claude plugin` or `claude mcp`. A command that starts a session (`claude -p`, `claude agents`) may be named where the text says to
   run it, and in a fenced code block. The usual forms of attribution stay refused, also when such a command
   is named as the author.
 
