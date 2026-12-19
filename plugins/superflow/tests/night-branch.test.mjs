@@ -1101,6 +1101,119 @@ describe('finish (criterion 21, safety)', () => {
     assert.equal(path.resolve(fs.readFileSync(path.join(env.root, root, 'setup-path.txt'), 'utf8')), path.resolve(dir));
   });
 
+  /**
+   * A project whose setup ties a slot to the folder it ran in (one database per slot) and refuses the
+   * slot from any other folder; its teardown reads the folder, so it needs it on disk.
+   */
+  function slotProject({ teardownFails = false, ...keys } = {}) {
+    const dir = tmp('superflow-slots-');
+    const script = path.join(dir, 'slots.mjs');
+    const at = (f) => JSON.stringify(path.join(dir, f));
+    fs.writeFileSync(
+      script,
+      [
+        "import fs from 'node:fs';",
+        `const [what, slot, folder] = process.argv.slice(2); const file = ${at('slots.json')};`,
+        "const slots = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};",
+        "let ok = fs.existsSync(folder) && (slots[slot] ?? folder) === folder;",
+        `if (what === 'teardown' && ${teardownFails}) ok = false;`,
+        "if (ok && what === 'setup') slots[slot] = folder; if (ok && what === 'teardown') delete slots[slot];",
+        `fs.writeFileSync(file, JSON.stringify(slots)); fs.appendFileSync(${at('log.txt')}, [what, slot, ok ? 'ok' : 'refused'].join(' ') + '\\n');`,
+        'process.exit(ok ? 0 : 1);',
+      ].join('\n'),
+    );
+    const read = (f, empty) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), 'utf8') : empty);
+    const run = (what) => `node "${script.replace(/\\/g, '/')}" ${what} {slot} {path}`;
+    return {
+      project: { worktree: { ...PROJECT.worktree, setup: run('setup'), teardown: run('teardown'), ...keys } },
+      calls: () => read('log.txt', '').split('\n').filter(Boolean),
+      held: () => JSON.parse(read('slots.json', '{}')),
+      hold: (slot, folder) => fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ [slot]: folder })),
+    };
+  }
+  /** The same clone one night later: a new night branch with one merged task, a new armed marker. */
+  function nextNight(env, date = '2026-12-12') {
+    const day = 24 * HOUR;
+    pushCommit(env, `night/${date}`, { from: 'dev', file: 'src/next.txt' });
+    setState(env, (s) => {
+      s.nightBranch = `night/${date}`;
+      delete s.finish;
+      delete s.finalPr;
+    });
+    writeMarker(markerPath(env.root), { ...buildMarker({ runId: 'run-2', start: START + day, end: START + day + 8 * HOUR }), branch: `night/${date}`, target: 'dev' });
+    return NOW + day;
+  }
+  const SLOT = `night-finish-night-${DATE}`;
+
+  for (const teardown of ['with', 'without']) {
+    test(`a project that ties a slot to its folder sets up the finish worktree on a second night too, ${teardown} a teardown command`, async () => {
+      const slots = slotProject(teardown === 'with' ? {} : { teardown: null });
+      const { env } = finished({ project: slots.project });
+      const logs = [];
+      const log = (m) => logs.push(m);
+      await nb.finish(ctx(env, { runGate: gateSpy(0), log }));
+      await nb.finish(ctx(env, { runGate: gateSpy(0), log, now: nextNight(env) }));
+      assert.deepEqual(slots.calls().filter((l) => l.startsWith('setup')), [`setup ${SLOT} ok`, 'setup night-finish-night-2026-12-12 ok']);
+      assert.deepEqual(logs, []);
+    });
+  }
+
+  test('finish tears down the slot it set up, while its worktree is still there, also when the gate throws', async () => {
+    const slots = slotProject();
+    const { env } = finished({ project: slots.project });
+    const boom = async () => {
+      throw new Error('gate broke');
+    };
+    await assert.rejects(nb.finish(ctx(env, { runGate: boom })), /gate broke/);
+    assert.deepEqual([slots.calls(), slots.held()], [[`setup ${SLOT} ok`, `teardown ${SLOT} ok`], {}]);
+    await nb.finish(ctx(env, { runGate: gateSpy(0) }));
+    assert.deepEqual(slots.calls().slice(2), [`setup ${SLOT} ok`, `teardown ${SLOT} ok`]);
+    assert.equal(fs.existsSync(path.join(env.root, '.claude', 'worktrees', SLOT)), false);
+  });
+
+  test('a finish cut off with its slot set up leaves no slot behind once the next call is done', async () => {
+    const slots = slotProject();
+    const { env, sha } = finished({ project: slots.project });
+    const dir = path.join(env.root, '.claude', 'worktrees', SLOT);
+    git(env.root, 'fetch', '-q', 'origin');
+    git(env.root, 'worktree', 'add', '-q', '--detach', dir, sha);
+    slots.hold(SLOT, dir);
+    // The gate had passed on this head, so this call sets nothing up itself.
+    setState(env, (s) => {
+      s.finish = { gate: { head: sha, result: 'success', seconds: 5 } };
+    });
+    const runGate = gateSpy(0);
+    await nb.finish(ctx(env, { runGate }));
+    assert.deepEqual([runGate.calls.length, slots.calls(), slots.held()], [0, [`teardown ${SLOT} ok`], {}]);
+    assert.equal(state(env).finish.done, true);
+  });
+
+  test('a teardown that fails is named in the log and stops neither the final pull request nor the release', async () => {
+    const slots = slotProject({ teardownFails: true });
+    const { env } = finished({ project: slots.project });
+    const logs = [];
+    const out = await nb.finish(ctx(env, { runGate: gateSpy(0), log: (m) => logs.push(m) }));
+    assert.equal(logs.length, 1);
+    assert.match(logs[0], new RegExp(`worktree\\.teardown exited 1 for slot ${SLOT}`));
+    assert.deepEqual([out.finalPr.draft, state(env).finish.done, fs.existsSync(markerPath(env.root))], [false, true, false]);
+    assert.equal(fs.existsSync(path.join(env.root, '.claude', 'worktrees', SLOT)), false);
+  });
+
+  test('without worktree.setup, or with nothing to gate, finish runs no teardown', async () => {
+    const slots = slotProject({ setup: null });
+    const { env } = finished({ project: slots.project });
+    await nb.finish(ctx(env, { runGate: gateSpy(0) }));
+    assert.deepEqual(slots.calls(), []);
+  });
+
+  test('the slot name holds only letters, digits, dots, dashes and underscores, whatever the night branch is called', async () => {
+    const slots = slotProject();
+    const { env } = finished({ project: slots.project });
+    const now = nextNight(env, "a&b'(c)");
+    await nb.finish(ctx(env, { runGate: gateSpy(0), now }));
+    assert.deepEqual(slots.calls(), ['setup night-finish-night-a-b-c- ok', 'teardown night-finish-night-a-b-c- ok']);
+  });
+
   for (const how of ['merged with a merge commit', 'squash-merged', 'merged and its branch deleted', 'closed unmerged']) {
     test(`a finish stopped before its release, whose final PR a human then ${how}, only releases: no gate, no second PR`, async () => {
       const { env } = finished();

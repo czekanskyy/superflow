@@ -875,6 +875,16 @@ describe('night skills on one night branch (criteria 18, 19, 23)', () => {
     assert.match(night, /Never rebase the task branch/);
   });
 
+  test('the task worktree and each implementer worktree run worktree.setup under a slot name of their own', () => {
+    const night = read('night').replace(/\s+/g, ' ');
+    const runTask = night.slice(night.indexOf('## 6. Run the task'), night.indexOf('## 7. Merge into the night branch'));
+    // One rule for both places: the slot is the name of that worktree's folder, so two folders never share one.
+    assert.match(runTask, /Run `worktree\.setup` there if set, with `\{slot\}` = the worktree's folder name \(the last part of its path\) and `\{path\}` = its path/);
+    assert.match(runTask, /run `worktree\.setup` if set, with `\{slot\}` = the folder name of its own worktree and `\{path\}` = that worktree's path, never the slot of the task worktree/);
+    assert.match(runTask, /this wins over the slug `build` names/);
+    assert.equal(runTask.split('`worktree.setup`').length - 1, 2, 'a third place that runs setup needs its slot named too');
+  });
+
   test('the isolated implementer starts from the task branch and its commits reach it by a fast-forward (spec risk)', () => {
     const night = read('night').replace(/\s+/g, ' ');
     assert.match(night, /run `git reset --hard <branch>` \(the task branch/);
