@@ -2144,10 +2144,9 @@ describe('git worktree remove from a session that stands in a task worktree (rea
   const tree = (name) => path.join(repo, '.claude', 'worktrees', name);
   for (const name of ['merged', 'mine', 'dirty', 'other']) add(tree(name));
   add(tree('noscope'), false);
-  add(path.join(outside, 'far'));
+  for (const name of ['far', 'away']) add(path.join(outside, name));
   fs.writeFileSync(path.join(tree('dirty'), 'notes.txt'), 'by hand\n');
-  // A folder of the same name inside the task worktree: the old reading of worktree.root ended here.
-  const within = add(path.join(tree('mine'), '.claude', 'worktrees', 'within'));
+  const within = add(path.join(outside, 'far', '.claude', 'worktrees', 'within'));
   fs.mkdirSync(path.join(tree('mine'), 'src'));
   const at = (command, cwd, worktreeRoot = '.claude/worktrees') => {
     const project = { ...PROJECT, worktree: { root: worktreeRoot } };
@@ -2164,11 +2163,11 @@ describe('git worktree remove from a session that stands in a task worktree (rea
   });
   test('an absolute worktree.root and one beside the repository are read the same way', () => {
     assert.equal(at('git worktree remove ../merged', tree('mine'), slash(tree(''))), 'allow');
-    assert.equal(at(`git worktree remove "${slash(path.join(outside, 'far'))}"`, tree('mine'), `../${path.basename(outside)}`), 'allow');
+    assert.equal(at(`git worktree remove "${slash(path.join(outside, 'away'))}"`, tree('mine'), `../${path.basename(outside)}`), 'allow');
   });
   test('what asks from the main checkout asks here too', () => {
     for (const cwd of [repo, tree('mine')]) {
-      for (const dir of [tree('dirty'), tree('noscope'), path.join(outside, 'far'), repo, tree('')]) {
+      for (const dir of [tree('dirty'), tree('noscope'), path.join(outside, 'away'), repo, tree('')]) {
         assert.equal(at(`git worktree remove "${slash(dir)}"`, cwd), 'ask', `${dir} from ${cwd}`);
       }
     }
@@ -2179,9 +2178,10 @@ describe('git worktree remove from a session that stands in a task worktree (rea
       assert.equal(at(`cd "${slash(repo)}" && git worktree remove .claude/worktrees/mine`, cwd), 'ask', cwd);
     }
   });
-  test('a worktree under the same folder name inside a task worktree is inside worktree.root of the main checkout', () => {
-    assert.equal(at(`git worktree remove "${slash(within)}"`, tree('mine')), 'allow');
-    assert.equal(at(`git worktree remove "${slash(within)}"`, repo), 'allow');
+  test('worktrees that a linked checkout outside the repository keeps under its own worktree.root go as before', () => {
+    assert.equal(at(`git worktree remove "${slash(within)}"`, path.join(outside, 'far')), 'allow');
+    assert.equal(at(`git worktree remove "${slash(tree('merged'))}"`, path.join(outside, 'far')), 'allow');
+    assert.equal(at(`git worktree remove "${slash(within)}"`, repo), 'ask');
   });
   test('in a submodule worktree.root is read against the submodule, as before', () => {
     const sub = fakeRepo('superflow-wt-sub-');

@@ -20,7 +20,7 @@ import {
 } from '../scripts/lib/config.mjs';
 import { combineVerdicts, emitPreToolUse, isMain, nightErrorVerdict, readHookInput } from '../scripts/lib/hook.mjs';
 import { NIGHT_FILES_WAY, SCOPE_DENY_REASON, namesOwnAgentScope, nightFileKind, protectedScopeRoot } from './guard-files.mjs';
-import { MarkerLockError, isNightSession, markerPath, nightFiles, readMarker, registerSession } from '../scripts/lib/night.mjs';
+import { MarkerLockError, isNightSession, mainCheckout, markerPath, nightFiles, readMarker, registerSession } from '../scripts/lib/night.mjs';
 import { baseName, parseCommandLine, parseOpts } from '../scripts/lib/shell.mjs';
 import { analyzeRisk } from '../scripts/risk.mjs';
 
@@ -669,8 +669,8 @@ function evalGit(cmd, ctx, state, out) {
 
 /**
  * True when `target` is a finished agent worktree that may go without asking. All must hold:
- * - its real path (symlinks resolved) is strictly inside the real path of worktree.root
- *   (resolved against the repo root);
+ * - its real path (symlinks resolved) is strictly inside the real path of worktree.root, resolved
+ *   against the main checkout, or against the linked worktree the session stands in;
  * - git lists it in `git worktree list --porcelain`, and it is not the main worktree, not the
  *   current checkout, and not an ancestor of either;
  * - it holds a `.agent-scope` file (made by the project's setup);
@@ -687,8 +687,8 @@ export function worktreeRemovable(target, ctx, cwd) {
   const lc = (s) => (process.platform === 'win32' ? s.toLowerCase() : s);
   try {
     const abs = real(toAbsolute(expandHome(target), cwd));
-    const rootAbs = real(toAbsolute(wtRoot, ctx.repoRoot));
-    if (!isInside(abs, rootAbs, { strict: true })) return false;
+    const roots = [mainCheckout(ctx.repoRoot) ?? ctx.repoRoot, ctx.repoRoot].map((d) => toAbsolute(wtRoot, d)).filter((d) => fs.existsSync(d));
+    if (!roots.some((d) => isInside(abs, real(d), { strict: true }))) return false;
     const list = String(ctx.call('git', ['worktree', 'list', '--porcelain'], { cwd: ctx.repoRoot }));
     const trees = [];
     for (const line of list.split(/\r?\n/)) {

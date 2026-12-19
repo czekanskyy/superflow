@@ -894,7 +894,7 @@ describe('night skills on one night branch (criteria 18, 19, 23)', () => {
     assert.match(night, /A later round sent to the same implementer \(SendMessage[^)]*\) starts with `git reset --hard <branch>` only/);
     // Its worktree lives until the task ends; removals run from the main checkout and never defer.
     assert.match(night, /Keep its worktree until the task ends: step 7 removes it/);
-    assert.match(night, /`cd "<main checkout>"` \(the guard refuses a removal from inside a task worktree\)/);
+    assert.match(night, /`cd "<main checkout>"` \(the guard refuses to remove the folder the session stands in\)/);
     assert.match(night, /A refused removal is never a deferral/);
     // The return checks run on the implementer's own commits, so a send-back can still rewrite them.
     assert.match(night, /run the routed skill's return checks \(commits, test first\) on its own commits/);
