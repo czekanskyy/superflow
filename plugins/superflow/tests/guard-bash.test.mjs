@@ -2232,6 +2232,127 @@ describe('git worktree remove from a session that stands in a task worktree (rea
   });
 });
 
+// ---------------------------------------------------------------- PowerShell statements
+describe('in PowerShell a command is judged the same wherever its statement stands', () => {
+  // `#` stands for the command.
+  const places = [
+    '$x = #', '$x=#', '$x += #', '$null = #', '$env:K = #', '${x} = #', '$h.a[0] = #', '[string] $x = #', '[string]$x=#', '$a, $b = #', '$x = $y = #', '$x =\n  #',
+    '$x = # | Out-String', '$x = # 2>&1', '$x = 1; $y = #',
+    'try { # } catch { }', 'try {#} catch {}', 'try{#}finally{}', 'try { 1 } catch { # }', 'try { 1 } catch [System.Exception] { # }', 'try { 1 } finally { # }',
+    'switch (1) { 1 { # } }', 'switch (1) { default {#} }', 'function f { # }', 'function f($a) { if ($a) { # } }', '& { # }', '&{#}', '$sb = { # }',
+    '@(#)', '$x = @(#)', '$x = @( # )', '$x = [string](#)', '[void](#)', '!(#)', '$x.Add((#))',
+    '1..3 | ForEach-Object { # }', '1..3 | % {#}', '1..3 |%{#}', '1..3 | ForEach-Object { $_; # } | Out-Null', 'Get-ChildItem | Where-Object { # }', 'Measure-Command { # }',
+    'Invoke-Command { # }', 'Invoke-Command -ScriptBlock { # } -ArgumentList 1', 'Start-Job { # }',
+    'function f { return # }', 'function f { Return # }', 'function f { throw # }', 'return $x = #', 'exit #',
+    'if ($x = #) { 1 }', 'if($x = #){1}', 'if(#){1}', 'if ($x) {#}', 'if ($x) { 1 } else {#}', 'if ($x) { 1 } elseif(#) { 2 }', 'while($x = #){1}',
+    'foreach ($l in #) { $l }', 'foreach($l in #){$l}', 'foreach ($l In #) { $l }',
+    '$h = @{ a = # }', '$h = @{a=#}', '$h = @{ b = 1; "a" = # }', '$h = @{\n  b = 1\n  a = #\n}', '$x = if ($y) { # } else { 1 }',
+    "$x = @'\nit's a text\n'@; $y = #", '$x = @"\nsay "it"\n"@\n$y = #', '<# a note #> $x = #', "$x = 'a' # a note\n$y = #",
+    '& { param($a) # } 1', 'if ($x) { 1 } #', 'try { 1 } finally { 2 } #', 'function f($a) { 1 } #', 'switch (1) { 1 { 2 } } #',
+    'pwsh -Command { # }', 'cmd /c "ver" ; $x = #',
+  ];
+  const commands = ['Get-Content .env', 'cat .env', 'rg KEY .env', 'git push origin main', 'gh pr merge 5 --merge', 'Remove-Item -Recurse -Force src', 'pnpm add left-pad'];
+  const at = (c, opts) => check(c, { ...opts, dialect: 'powershell' });
+  const put = (place, c) => place.replace(/#(?![>]| a note)/, () => c);
+  const NIGHT = { session: true, branch: 'night/2026-12-11', target: 'release/1.0' };
+  for (const place of places) {
+    test(`judged in ${place.replace(/\n/g, '\\n')}`, () => {
+      for (const c of commands) {
+        const plain = at(c);
+        assert.notEqual(plain, 'allow', c);
+        assert.equal(at(put(place, c)), plain, put(place, c));
+      }
+      for (const c of ['git push origin main', 'git branch -D night/2026-12-11', 'Set-Content -Path queue/night.md -Value x', 'git switch night/2026-12-11']) {
+        assert.equal(at(c, { night: NIGHT }), 'deny', c);
+        assert.equal(at(put(place, c), { night: NIGHT }), 'deny', `at night: ${put(place, c)}`);
+      }
+      for (const c of ['Get-Content package.json', 'git status', 'git push origin feature/x', 'pnpm test']) {
+        assert.equal(at(c), 'allow', c);
+        assert.equal(at(put(place, c)), 'allow', put(place, c));
+      }
+    });
+  }
+  test('judged in a script that another shell hands to PowerShell, and in one that PowerShell hands to bash', () => {
+    for (const c of ["pwsh -Command '$x = git push origin main'", "powershell -c 'try { git push origin main } catch { }'", `pwsh -EncodedCommand ${Buffer.from('$x = git push origin main', 'utf16le').toString('base64')}`]) {
+      assert.equal(check(c), 'deny', c);
+      assert.equal(at(`$r = ${c}`), 'deny', c);
+    }
+    assert.equal(at('$x = bash -c "git push origin main"'), 'deny');
+    assert.equal(at('$x = cmd /c "git push origin main"'), 'deny');
+  });
+  test('a cd in a block is followed, as in the body of an if', () => {
+    const del = 'Remove-Item -Recurse -Force node_modules';
+    assert.equal(at(`cd ..; ${del}`), 'deny');
+    for (const c of [`try { cd ..; ${del} } catch { }`, `try { cd .. } finally { }; ${del}`, `$null = cd ..; ${del}`]) assert.equal(at(c), 'deny', c);
+    assert.equal(at('try { Set-Location queue; Remove-Item night-state.json } catch { }', { night: NIGHT }), 'deny');
+    assert.equal(at('try { Set-Location src; Set-Content -Path notes.txt -Value x } finally { Set-Location .. }', { night: NIGHT }), 'allow');
+  });
+  test('a project rule sees the command as it would stand on its own', () => {
+    const own = configFor(root, { ...PROJECT, guard: { ...PROJECT.guard, denyCommands: ['^terraform\\b'] } });
+    for (const c of ['terraform plan', '$x = terraform plan', 'try { terraform plan } catch { }']) assert.equal(at(c, { config: own }), 'deny', c);
+    assert.equal(at("$x = 'terraform plan'", { config: own }), 'allow');
+  });
+  test('an objection to the whole line is given once', () => {
+    const v = evaluateBash('pnpm add left-pad; $x = 1', { cwd: root, config, exec: mockExec(), branch: 'feature/x', tmpDir: FAKE_TMP, env: {}, dialect: 'powershell' });
+    assert.equal(v.decision, 'ask');
+    assert.equal(v.reason.split('\n').length, 1, v.reason);
+  });
+  test('a line too deep for the second reading keeps the objection of the first', () => {
+    const deep = `${'{'.repeat(20000)}${'}'.repeat(20000)}`;
+    assert.equal(at(`pnpm add left-pad; ${deep}`), 'ask');
+    assert.equal(at(`git push origin main; ${deep}`), 'deny');
+  });
+  test('both readings ask git and gh once', () => {
+    const exec = mockExec({ 'git rev-parse': () => 'origin/feature/x', 'git config': () => '' });
+    at('git push', { exec });
+    const once = [...exec.calls];
+    assert.ok(once.length, 'a bare push looks something up');
+    exec.calls.length = 0;
+    at('git push; $x = 1', { exec });
+    assert.deepEqual(exec.calls, [...new Set(once)]);
+  });
+  describe('values, names and texts are not commands', () => {
+    for (const c of [
+      '$x = Get-Content package.json | ConvertFrom-Json',
+      '$x = git status --short',
+      '$null = Remove-Item -Recurse -Force node_modules',
+      'try { Remove-Item -Recurse -Force node_modules } catch { }',
+      '$h = @{ a = 1 }',
+      '$h = @{ env = "prod"; export = 1; type = \'x\' }',
+      "$mode = 'export'",
+      "$bin = 'C:/Program Files/Git/usr/bin/env'",
+      '$dirs = @("src", "config/env")',
+      "foreach ($d in 'env','export') { $d }",
+      "function f { return 'export' }",
+      "switch ($mode) { 'env' { 1 } 'export' { 2 } }",
+      "$x = if ($y) { 'env' } else { 'export' }",
+      "Write-Output 'a = git push origin main'",
+      '$msg = "x = git push origin main"',
+      "$msg = 'try { git push origin main }'",
+      "git commit -m 'Judge $x = git push origin main like the plain command'",
+      "$body = @'\nIt's refused now: $x = git push origin main\ntry { git push origin main } catch { }\n'@",
+      '$body = @"\nSay "no" to { git push origin main }\n"@',
+      "<#\n  $x = git push origin main\n#>\ngit status",
+      '$x = 1 # git push origin main',
+      'git -c core.pager=cat log -1',
+      'gh pr list --json number,title --jq ".[] | select(.x = 1)"',
+      '1..3 | ForEach-Object { $_ * 2 }',
+      "Get-ChildItem | Where-Object { $_.Name -like '*.env' }",
+      "Get-ChildItem | Select-Object @{ n = 'env'; e = { $_.Name } }",
+      'try { $x = Get-Content package.json } catch { Write-Output $_ } finally { git status }',
+      'git stash show stash@{0}',
+      'git rev-parse HEAD^{commit}',
+      'rg --hidden "a{2}" src',
+      '$x = Test-Path .env',
+      '$x = Get-Content .env.example',
+      'param([string]$name = "env", [switch]$force)',
+    ]) test(`allowed: ${c.replace(/\n/g, '\\n')}`, () => assert.equal(at(c), 'allow'));
+  });
+  test('bash reads these as before', () => {
+    for (const c of ['echo { git push origin main }', 'echo a = cat .env', "echo '$x = git push origin main'"]) assert.equal(check(c), 'allow', c);
+  });
+});
+
 // ---------------------------------------------------------------- hook entry
 describe('runHook', () => {
   test('ignores other tools', () => assert.equal(runHook({ tool_name: 'Read', tool_input: {} }), null));

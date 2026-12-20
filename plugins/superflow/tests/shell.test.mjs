@@ -119,6 +119,19 @@ test('PowerShell dialect: backslash is literal, backtick escapes, doubled single
   assert.equal(parseCommandLine('git status', { dialect: 'powershell' })[0].dialect, 'powershell');
 });
 
+test('PowerShell by its statements: what stands before an assignment and a text on its own are no commands', () => {
+  const ps = (s, statements = true) => parseCommandLine(s, { dialect: 'powershell', statements }).map((c) => c.argv);
+  assert.deepEqual(ps('$x = cat a.md; $y=ls'), [['cat', 'a.md'], ['ls']]);
+  assert.deepEqual(ps('try { cat a } catch { ls }'), [['cat', 'a'], ['ls']]);
+  assert.deepEqual(ps('Invoke-Command { cat a } -AsJob'), [['cat', 'a'], ['Invoke-Command', '{ cat a }', '-AsJob']]);
+  assert.deepEqual(ps("@{ env = 'prod'; 'b' = cat a }"), [[], ['cat', 'a'], ["@{ env = 'prod'; 'b' = cat a }"]]);
+  assert.deepEqual(ps("$x = 'env'; & 'env'"), [[], ['env']]);
+  assert.deepEqual(ps("cat @'\nit's { ls }\n'@ b"), [['cat', "it's { ls }", 'b']]);
+  assert.deepEqual(ps('git log --format=x -c a=b HEAD@{1}'), [['1'], ['git', 'log', '--format=x', '-c', 'a=b', 'HEAD@{1}']]);
+  assert.deepEqual(ps('$x = cat a', false), [['$x', '=', 'cat', 'a']]);
+  assert.deepEqual(parseCommandLine('x={ cat a; }', { statements: true }), parseCommandLine('x={ cat a; }'));
+});
+
 test('pwsh -Command and cmd /c are inspected in the PowerShell dialect', () => {
   assert.ok(argvs(String.raw`pwsh -NoProfile -Command "Remove-Item C:\data -Recurse"`).some((x) => x[0] === 'Remove-Item'));
   assert.ok(argvs('cmd /c "rd /s /q build"').some((x) => x.join(' ') === 'rd /s /q build'));
