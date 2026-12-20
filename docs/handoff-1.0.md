@@ -1,7 +1,7 @@
 # Superflow 1.0 handoff
 
-Updated 2026-12-20: Superflow 1.0.2 is released and in use in the pilot project. What came after it and
-what is left is under "Open questions". Claims below were true at the time they were written; re-check the
+Updated 2026-12-20: Superflow 1.0.2 is released and in use in the pilot project, and 1.0.3 is prepared. What is
+in it and what is left is under "Open questions". Claims below were true at the time they were written; re-check the
 repository state before acting on them.
 
 ## Done
@@ -354,19 +354,20 @@ In 1.0.2, each with its scope, its "Not seen" list and its rounds in the PR body
 - #54, docs only: the update steps of the README and of the 1.0.1 entry (one pair of commands
   for every scope, after the `ref` in every settings file), and two statements of that entry that were too narrow.
 
-After 1.0.2, under "Unreleased" in `CHANGELOG.md`:
+In 1.0.3, with its scope, its "Not seen" list and its rounds in the PR body:
 
-- #56, the guard: PowerShell is read a second time, by its statements, so a command behind an assignment, in a
-  block, in `@( )` or after `return` is judged like the plain one. The first reading stays as it was in 1.0.2, and
-  the stricter verdict counts. The first trial night was to wait for this fix and its release.
+- #56 (merged 129fd35), the guard: PowerShell is read a second time, by its statements, so a command behind an
+  assignment, in a block, in `@( )` or after `return` is judged like the plain one. The first reading stays as it
+  was in 1.0.2, and the stricter verdict counts. The first trial night was to wait for this fix and its release.
 
 For a later version (nothing below is started; every guard change gets a scope list and a "Not seen" list
 first):
 
 - The guard, PowerShell commands it does not see, the same in 1.0.2 (measured with `evaluateBash` in #56): one
   written as a text (`Invoke-Expression '...'`, `[scriptblock]::Create('...')`, `Start-Process git
-  -ArgumentList '...'`) or with its name in a variable (`& $cmd push origin main`), and one behind the dot
-  operator (`. git push origin main`). Secret files it does not see: a name in brackets or from the pipeline
+  -ArgumentList '...'`) or with its name in a variable (`& $cmd push origin main`), one behind the dot
+  operator (`. git push origin main`), and one that touches the bracket before it (`if ($x) { 1 }cat .env`,
+  `& {param($a)cat .env}`). Secret files it does not see: a name in brackets or from the pipeline
   (`Get-Content (".env")`, `'.env' | Get-Content`), `switch -File .env { }`, and .NET calls
   (`[IO.File]::ReadAllText('.env')`).
 - The guard, reads of secret files:
