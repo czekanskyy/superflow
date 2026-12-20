@@ -49,7 +49,7 @@ later. Known gaps:
 - The stop check skips only files with unresolved merge conflicts; it does not detect other half-finished operations.
 - Text piped into a shell (`echo "..." | bash`) is not inspected; only a download piped into one is.
 - Git aliases (`git p` for push) are not expanded; hook or config edits through the Edit tool only ask.
-- `cd` inside a subshell or `bash -c` leaks into the following commands of the same line. So does one in a PowerShell block, also when the block does not run there (`function f { cd .. }`), and one on a line of its own in `Start-Job { }`.
+- `cd` inside a subshell or `bash -c` leaks into the following commands of the same line. So does one in a PowerShell block, also when the block does not run there (`function f { cd .. }`), and one behind a `;` or a line break in `Start-Job { }`.
 - Secrets read through tools outside the reader list (`vim`, `diff`, `jq`, `git show HEAD:.env`, `git diff`) are not caught.
 - Remote database hosts taken implicitly from config files or `.env` are invisible to the guard.
 - A commit message file created earlier in the same command line is asked about, not checked.

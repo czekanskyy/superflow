@@ -1,6 +1,34 @@
 # Changelog
 
-## Unreleased
+## 1.0.3
+
+One fix of the guard, for PowerShell. Please update, above all before a night run: in 1.0.0 to 1.0.2 a command behind
+an assignment passes, so `$x = Get-Content .env` reads the file and `$x = git push origin main` pushes (below).
+
+If your only copy is at scope `user` and no settings file gives the marketplace a `ref` (the README's "Install"), run:
+
+```text
+claude plugin marketplace update superflow
+claude plugin update superflow@superflow --scope user
+```
+
+Otherwise, or when `claude plugin list` still shows an older version after that:
+
+1. Set the `ref` to `v1.0.3` in every settings file that names the marketplace, also where the entry has none:
+   `.claude/settings.json` and `.claude/settings.local.json` of each project, and `~/.claude/settings.json`. Do it in
+   the first one also when you use a copy of your own in that project: the next person installs what it says.
+2. Run `claude plugin list`. For every copy of Superflow on it, run these two commands with the scope of that copy
+   (`project`, `user` or `local`), in the folder of its project (`claude plugin list --json` names it, `projectPath`;
+   a copy at scope `user` has none, so any folder will do):
+
+   ```text
+   claude plugin marketplace add czekanskyy/superflow#v1.0.3 --scope <scope>
+   claude plugin update superflow@superflow --scope <scope>
+   ```
+
+Run `claude plugin list` again: every copy says 1.0.3, except one whose project folder is gone. Then start a new session.
+
+If you come from 1.0.1 or older and your project sets `worktree.setup`, read what the 1.0.2 entry says about it first.
 
 The guard, in PowerShell: a command is judged the same wherever its statement stands, by day and in a night run.
 In 1.0.0 to 1.0.2 these passed, and are refused now like the plain command:
@@ -13,8 +41,18 @@ In 1.0.0 to 1.0.2 these passed, and are refused now like the plain command:
   `foreach ($l in Get-Content .env)`
 
 A `cd` in such a block is followed like one in the body of an `if`. A text is still no command
-(`$x = 'git push origin main'`). Nothing that 1.0.2 refuses is allowed now. What the guard does not see in
-PowerShell is in the plugin's README, "Known limitations".
+(`$x = 'git push origin main'`). Nothing that 1.0.2 refuses is allowed now.
+
+Some lines that 1.0.2 allows are caught too, also when they do no harm:
+
+- `ForEach-Object { Remove-Item -Recurse -Force $_ }` asks, since the path is a variable. At night asking means
+  refusing.
+- After a `cd` in a block that does not run there (`function f { cd .. }`), the rest of the line is judged in the
+  other folder.
+- A few rare lines that only name a command are refused, such as `enum M { env }`.
+
+What the guard still does not see in PowerShell, such as a command written as a text (`Invoke-Expression '...'`), is in
+the plugin's README, "Known limitations".
 
 ## 1.0.2
 
