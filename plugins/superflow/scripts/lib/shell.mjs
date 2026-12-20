@@ -26,7 +26,8 @@ export function parseCommandLine(input, opts = {}) {
   const depth = opts.depth ?? 0;
   const state = opts.state ?? { pipeline: 0, statements: opts.statements === true };
   const rawCmds = [];
-  const ps = opts.dialect === 'powershell';
+  // cmd shares the quoting of PowerShell here, but not its statements.
+  const ps = opts.dialect === 'powershell' && (state.statements && !opts.cmd ? 'statements' : true);
   lex(String(input ?? ''), 0, null, rawCmds, depth, state, ps);
   const out = [];
   for (const rc of rawCmds) {
@@ -52,9 +53,11 @@ function startsStatement(words) {
 const HERE_STRING = /@(['"])[ \t]*\r?\n/y;
 
 // ps: PowerShell (and cmd) quoting: backslash is literal, backtick escapes, '' inside single quotes.
+// With 'statements' PowerShell is also split by its statements.
 // closer: the bracket that ends this part of the text, or null. Returns its index, or the length of src.
 function lex(src, pos, closer, out, depth, state, ps = false) {
-  const statements = ps && state.statements;
+  const statements = ps === 'statements';
+  const table = statements && closer === '}' && src[pos - 2] === '@';
   let i = pos;
   let cmd = newCmd(i);
   let word = null;
@@ -74,7 +77,7 @@ function lex(src, pos, closer, out, depth, state, ps = false) {
   }
   function endWord() {
     if (!word) return;
-    const w = { value: word.value, raw: src.slice(word.start, i), quoted: word.quoted };
+    const w = { value: word.value, raw: src.slice(word.start, i), quoted: word.quoted, start: word.start };
     if (awaiting) {
       cmd.redirects.push(awaitingFd === null ? { op: awaiting, target: w.value } : { op: awaiting, target: w.value, fd: awaitingFd });
       awaitingFd = null;
@@ -197,19 +200,19 @@ function lex(src, pos, closer, out, depth, state, ps = false) {
         i = end < 0 ? src.length : end + 2;
         continue;
       }
-      // The session runs a block itself, so a cd in one is followed (same depth).
+      // The session runs a block itself, so a cd in one is followed (same depth), but for a job and -Parallel.
       if (c === '{' || (c === '(' && word !== null)) {
+        const away = cmd.words.some((w) => /^(start-job|start-threadjob|sajb|-parallel)$/i.test(w.value));
         startWord();
-        i = c === '{' ? nested(i, i + 1, '}', depth) : substitution(i, i + 1);
+        i = c === '{' ? nested(i, i + 1, '}', away ? depth + 1 : depth) : substitution(i, i + 1);
         continue;
       }
       if (c === '}' && closer === '}') {
         endCmd('}');
         return i;
       }
-      // An assignment, or the key of a hash table: what stands before the sign is no command.
-      const n = cmd.words.length;
-      if (c === '=' && (n === 0 || (n === 1 && word === null) || /^[$[]/.test(cmd.words[0].raw))) {
+      // An assignment ($x, [int]$x, (...).x), or the key in a hash table: what stands before the sign is no command.
+      if (c === '=' && !cmd.called && (/^[$[.=]/.test(src[cmd.words[0]?.start ?? word?.start ?? i]) || (table && cmd.words.length + (word ? 1 : 0) === 1))) {
         word = null;
         i++;
         cmd = newCmd(i);
@@ -663,7 +666,7 @@ function finalize(rc, state) {
   const result = [cmd];
   const depth = rc.depth + 1;
   if (depth > MAX_DEPTH || argv.length === 0) return result;
-  const sub = (text, dialect = 'bash') => parseCommandLine(text, { depth, state, dialect });
+  const sub = (text, dialect = 'bash', cmd = false) => parseCommandLine(text, { depth, state, dialect, cmd });
   const b = baseName(argv[0]);
 
   if (b === 'pwsh' || b === 'powershell') {
@@ -685,7 +688,7 @@ function finalize(rc, state) {
     }
   } else if (b === 'cmd') {
     const k = argv.findIndex((a, idx) => idx > 0 && /^\/[ck]$/i.test(a));
-    if (k > 0) result.push(...sub(argv.slice(k + 1).join(' '), 'powershell'));
+    if (k > 0) result.push(...sub(argv.slice(k + 1).join(' '), 'powershell', true));
   } else if (SHELLS.has(b)) {
     let script = null;
     let hasPositional = false;

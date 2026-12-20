@@ -7,13 +7,14 @@ In 1.0.0 to 1.0.2 these passed, and are refused now like the plain command:
 
 - behind an assignment: `$x = Get-Content .env`, `$x = git push origin main`, `$null = Remove-Item -Recurse -Force src`,
   also in a condition (`if ($x = Get-Content .env)`) and in a hash table (`@{ a = cat .env }`)
-- in a block: `try { }`, `catch { }`, `finally { }`, `switch`, `function f { }`, `ForEach-Object { }`, `Invoke-Command { }`
-  and any other `{ }`, and in `if ($x) {cat .env}` without the spaces
+- right behind the brace of a block: `try { cat .env }`, `catch`, `finally`, `switch`, `function f { }`,
+  `ForEach-Object { }`, `Invoke-Command { }` and the like, and `if ($x) {cat .env}` without the spaces
 - in `@( )` and behind a cast (`[xml](Get-Content .env)`), after `return`, `throw` and `exit`, and in
   `foreach ($l in Get-Content .env)`
 
-A text is still no command (`$x = 'git push origin main'`). Nothing that 1.0.2 refuses is allowed now. What the
-guard does not see in PowerShell is in the plugin's README, "Known limitations".
+A `cd` in such a block is followed like one in the body of an `if`, except in `Start-Job { }` and
+`ForEach-Object -Parallel { }`. A text is still no command (`$x = 'git push origin main'`). Nothing that 1.0.2
+refuses is allowed now. What the guard does not see in PowerShell is in the plugin's README, "Known limitations".
 
 ## 1.0.2
 

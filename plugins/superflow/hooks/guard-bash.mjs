@@ -125,12 +125,18 @@ export function makeContext(opts = {}) {
     /** Runs an external command inside the shared time budget, the same one once. Throws BudgetExhausted when the budget is spent. */
     call(file, args, callOpts = {}) {
       const key = JSON.stringify([file, args, callOpts]);
-      if (answers.has(key)) return answers.get(key);
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) throw new BudgetExhausted('time budget for external checks is exhausted');
-      const answer = exec(file, args, { ...callOpts, timeout: Math.min(CALL_TIMEOUT_MS, remaining) });
-      answers.set(key, answer);
-      return answer;
+      if (!answers.has(key)) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) throw new BudgetExhausted('time budget for external checks is exhausted');
+        try {
+          answers.set(key, { out: exec(file, args, { ...callOpts, timeout: Math.min(CALL_TIMEOUT_MS, remaining) }) });
+        } catch (err) {
+          answers.set(key, { err });
+        }
+      }
+      const { out, err } = answers.get(key);
+      if (err) throw err;
+      return out;
     },
     branchAt(dir) {
       if (ctx.branchOverride !== undefined) return ctx.branchOverride;
@@ -2578,7 +2584,7 @@ export function evaluateBash(command, ctxOpts = {}) {
   const cmds = parseCommandLine(command, { dialect });
   const verdict = judge(command, cmds, ctx);
   // PowerShell is read a second time, by its statements. The first reading stays what it was, so the second can only add an objection.
-  if (verdict?.decision === 'deny' || (dialect !== 'powershell' && !cmds.some((c) => c.dialect === 'powershell'))) return verdict;
+  if (verdict?.decision === 'deny') return verdict;
   try {
     const statements = parseCommandLine(command, { dialect, statements: true });
     if (JSON.stringify(statements) === JSON.stringify(cmds)) return verdict;

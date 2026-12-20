@@ -2246,6 +2246,7 @@ describe('in PowerShell a command is judged the same wherever its statement stan
     'function f { return # }', 'function f { Return # }', 'function f { throw # }', 'return $x = #', 'exit #',
     'if ($x = #) { 1 }', 'if($x = #){1}', 'if(#){1}', 'if ($x) {#}', 'if ($x) { 1 } else {#}', 'if ($x) { 1 } elseif(#) { 2 }', 'while($x = #){1}',
     'foreach ($l in #) { $l }', 'foreach($l in #){$l}', 'foreach ($l In #) { $l }',
+    '(Get-Item a).b = #', '($a, $b) = #', '($a)[0] = #', '$h = [ordered]@{ a = # }', '$h = @{ a = @{ b = # } }', '$h = @{ a = #; b = 1 }',
     '$h = @{ a = # }', '$h = @{a=#}', '$h = @{ b = 1; "a" = # }', '$h = @{\n  b = 1\n  a = #\n}', '$x = if ($y) { # } else { 1 }',
     "$x = @'\nit's a text\n'@; $y = #", '$x = @"\nsay "it"\n"@\n$y = #', '<# a note #> $x = #', "$x = 'a' # a note\n$y = #",
     '& { param($a) # } 1', 'if ($x) { 1 } #', 'try { 1 } finally { 2 } #', 'function f($a) { 1 } #', 'switch (1) { 1 { 2 } } #',
@@ -2279,11 +2280,16 @@ describe('in PowerShell a command is judged the same wherever its statement stan
     }
     assert.equal(at('$x = bash -c "git push origin main"'), 'deny');
     assert.equal(at('$x = cmd /c "git push origin main"'), 'deny');
+    assert.equal(at(`$x = cmd /c '"C:/Program Files/Git/cmd/git.exe" push origin main'`), 'deny');
+    assert.equal(check("pwsh -Command '<# a note #> $x = git push origin main'"), 'deny');
   });
   test('a cd in a block is followed, as in the body of an if', () => {
     const del = 'Remove-Item -Recurse -Force node_modules';
     assert.equal(at(`cd ..; ${del}`), 'deny');
     for (const c of [`try { cd ..; ${del} } catch { }`, `try { cd .. } finally { }; ${del}`, `$null = cd ..; ${del}`]) assert.equal(at(c), 'deny', c);
+    // a job has a folder of its own
+    for (const c of ['$job = Start-Job { Set-Location $using:PWD; pnpm dev }', '$null = Start-ThreadJob -ScriptBlock { cd ..; ls }', '1..3 | ForEach-Object -Parallel { cd ..; ls }']) assert.equal(at(`${c}; ${del}`), 'allow', c);
+    assert.equal(at('$job = Start-Job { Set-Location $using:PWD; git push origin main }'), 'deny');
     assert.equal(at('try { Set-Location queue; Remove-Item night-state.json } catch { }', { night: NIGHT }), 'deny');
     assert.equal(at('try { Set-Location src; Set-Content -Path notes.txt -Value x } finally { Set-Location .. }', { night: NIGHT }), 'allow');
   });
@@ -2303,13 +2309,16 @@ describe('in PowerShell a command is judged the same wherever its statement stan
     assert.equal(at(`git push origin main; ${deep}`), 'deny');
   });
   test('both readings ask git and gh once', () => {
-    const exec = mockExec({ 'git rev-parse': () => 'origin/feature/x', 'git config': () => '' });
-    at('git push', { exec });
-    const once = [...exec.calls];
-    assert.ok(once.length, 'a bare push looks something up');
-    exec.calls.length = 0;
-    at('git push; $x = 1', { exec });
-    assert.deepEqual(exec.calls, [...new Set(once)]);
+    // The second mock answers nothing: a question that failed is not asked again either.
+    for (const routes of [{ 'git rev-parse': () => 'origin/feature/x', 'git config': () => '' }, {}]) {
+      const exec = mockExec(routes);
+      at('git push', { exec });
+      const once = [...exec.calls];
+      assert.ok(once.length, 'a bare push looks something up');
+      exec.calls.length = 0;
+      at('git push; $x = 1', { exec });
+      assert.deepEqual(exec.calls, [...new Set(once)]);
+    }
   });
   describe('values, names and texts are not commands', () => {
     for (const c of [
@@ -2335,6 +2344,11 @@ describe('in PowerShell a command is judged the same wherever its statement stan
       "<#\n  $x = git push origin main\n#>\ngit status",
       '$x = 1 # git push origin main',
       'git -c core.pager=cat log -1',
+      'Write-Output = env',
+      '& $tool --format=env',
+      'echo === git push origin main ===',
+      'cmd /c "echo { git push origin main }"',
+      'cmd /c "echo = env"',
       'gh pr list --json number,title --jq ".[] | select(.x = 1)"',
       '1..3 | ForEach-Object { $_ * 2 }',
       "Get-ChildItem | Where-Object { $_.Name -like '*.env' }",
@@ -2349,7 +2363,7 @@ describe('in PowerShell a command is judged the same wherever its statement stan
     ]) test(`allowed: ${c.replace(/\n/g, '\\n')}`, () => assert.equal(at(c), 'allow'));
   });
   test('bash reads these as before', () => {
-    for (const c of ['echo { git push origin main }', 'echo a = cat .env', "echo '$x = git push origin main'"]) assert.equal(check(c), 'allow', c);
+    for (const c of ['echo { git push origin main }', 'echo a = cat .env', "echo '$x = git push origin main'", 'cmd /c "echo { git push origin main }"']) assert.equal(check(c), 'allow', c);
   });
 });
 
