@@ -37,7 +37,7 @@ later. Known gaps:
 - `git -c remote.<name>.push=...` refspec overrides on the command line are not evaluated.
 - curl multipart lists of several files (`-F file=@a,b`) are checked only up to the first file.
 - PowerShell colon-bound parameters such as `-InFile:.env` are not inspected.
-- In PowerShell, a command behind an assignment (`$x = Get-Content .env`, `$x = git push origin main`), in `try { }`, `switch`, `function`, `ForEach-Object { }` or `@( )`, or after `return` is not inspected, by day or at night.
+- In PowerShell, a command that is written as a text or whose name is in a variable is not inspected (`Invoke-Expression 'git push origin main'`, `Start-Process git -ArgumentList 'push origin main'`, `& $cmd`), nor is one behind the dot operator (`. git push origin main`). A secret file is not seen when its name is in brackets, in a list with commas or comes from the pipeline (`Get-Content (".env")`, `Get-Content a.md,.env`, `'.env' | Get-Content`), nor in `switch -File .env { }` and in .NET calls (`[IO.File]::ReadAllText('.env')`).
 - The words `codex` and `copilot` are refused in commit and PR text even inside SDK or package names (on purpose). `claude` is refused too, except in a path, in the file name `CLAUDE.md` (or `CLAUDE.local.md`) and in a command: one that manages the tool (`claude plugin install x`, `claude --version`), and one that starts a session (`claude -p`, `claude agents`) right after a word that says to run it ("run `claude -p`", but not in parentheses: "Automated run (`claude -p`)" is a credit), after "Tested with" at the start of a sentence, or at the start of a line of a fenced block. What could be plain English needs the code span, for example `claude update`, `claude install`, and `claude plugin` or `claude mcp` without one of its subcommands. A command named as the author ("made with `claude -p`") stays refused, and so is a managing command after "by", except after a verb such as "refused" or "reported".
 - Interpreters (`node -e`, `python -c`, `perl`) and scripts the agent writes and runs can do anything the guard refuses.
 - Variables and indirection (`X=main; git push origin $X`, `$(echo cat) .env`, aliases, functions, base64) hide commands.
@@ -53,4 +53,4 @@ later. Known gaps:
 - Secrets read through tools outside the reader list (`vim`, `diff`, `jq`, `git show HEAD:.env`, `git diff`) are not caught.
 - Remote database hosts taken implicitly from config files or `.env` are invisible to the guard.
 - A commit message file created earlier in the same command line is asked about, not checked.
-- Unusual quoting or bash constructs the parser mis-reads (`case` patterns, nested heredocs, PowerShell here-strings) can hide a command.
+- Unusual quoting or bash constructs the parser mis-reads (`case` patterns, nested heredocs) can hide a command. In a PowerShell here-string, a line behind an apostrophe can be taken for a command.

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+The guard, in PowerShell: a command is judged the same wherever its statement stands, by day and in a night run.
+In 1.0.0 to 1.0.2 these passed, and are refused now like the plain command:
+
+- behind an assignment: `$x = Get-Content .env`, `$x = git push origin main`, `$null = Remove-Item -Recurse -Force src`,
+  also in a condition (`if ($x = Get-Content .env)`) and in a hash table (`@{ a = cat .env }`)
+- in a block: `try { }`, `catch { }`, `finally { }`, `switch`, `function f { }`, `ForEach-Object { }`, `Invoke-Command { }`
+  and any other `{ }`, and in `if ($x) {cat .env}` without the spaces
+- in `@( )` and behind a cast (`[xml](Get-Content .env)`), after `return`, `throw` and `exit`, and in
+  `foreach ($l in Get-Content .env)`
+
+A text is still no command (`$x = 'git push origin main'`). Nothing that 1.0.2 refuses is allowed now. What the
+guard does not see in PowerShell is in the plugin's README, "Known limitations".
+
 ## 1.0.2
 
 Fixes of the guard, of the slot names for `worktree.setup` and of the last gate of a night. Please update:
