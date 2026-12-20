@@ -46,7 +46,7 @@ function startsStatement(words) {
   if (last.quoted) return false;
   if (words.length === 1 && /^(return|throw|exit)$/i.test(last.value)) return true;
   if (words.length === 2 && /^in$/i.test(last.value) && first.raw.startsWith('$')) return true;
-  return /^param\(/i.test(last.value) || (last.value.endsWith('}') && PS_BLOCK_WORDS.test(first.raw));
+  return /(^|\])param\(/i.test(last.value) || (last.value.endsWith('}') && PS_BLOCK_WORDS.test(first.raw));
 }
 
 // A PowerShell here-string opens at the end of a line, and closes at the start of one.
@@ -91,14 +91,15 @@ function lex(src, pos, closer, out, depth, state, ps = false) {
   }
   function endCmd(sep) {
     endWord();
+    const called = sep === '&' && !cmd.words.length && !cmd.redirects.length;
     if (cmd.words.length || cmd.redirects.length) {
       cmd.raw = src.slice(cmd.start, i).trim();
       cmd.pipeline = pipeline;
       cmd.pipeIndex = pipeIndex;
       cmd.sep = sep;
       cmd.inParens = parenDepth > 0;
-      // A text on its own is a value: only & runs the command it names.
-      if (statements && !cmd.called && /^@?['"]/.test(cmd.words[0]?.raw)) cmd.words = [];
+      // A text on its own is a value: only & runs the command it names. One written to a file is judged as before.
+      if (statements && !cmd.called && !cmd.redirects.length && /^@?['"]/.test(cmd.words[0]?.raw)) cmd.words = [];
       out.push(cmd);
       if (sep === '|' || sep === '|&') pipeIndex++;
       else {
@@ -110,7 +111,7 @@ function lex(src, pos, closer, out, depth, state, ps = false) {
       pipeIndex = 0;
     }
     cmd = newCmd(i);
-    cmd.called = sep === '&';
+    cmd.called = called;
   }
   function consumeHeredocs() {
     while (pending.length) {
@@ -211,12 +212,16 @@ function lex(src, pos, closer, out, depth, state, ps = false) {
         endCmd('}');
         return i;
       }
-      // An assignment ($x, [int]$x, (...).x), or the key in a hash table: what stands before the sign is no command.
-      if (c === '=' && !cmd.called && (/^[$[.=]/.test(src[cmd.words[0]?.start ?? word?.start ?? i]) || (table && cmd.words.length + (word ? 1 : 0) === 1))) {
-        word = null;
-        i++;
-        cmd = newCmd(i);
-        continue;
+      if (c === '=' && !cmd.called) {
+        // What stands before the sign is no command: a target ($x, [int]$x, (...).x), or the key in a hash table.
+        const start = cmd.words[0]?.start ?? word?.start ?? i;
+        const target = /[$[=]/.test(src[start]) || (/[.:]/.test(src[start]) && src[start - 1] === ')');
+        if (target || (table && cmd.words.length + (word ? 1 : 0) === 1)) {
+          word = null;
+          i++;
+          cmd = newCmd(i);
+          continue;
+        }
       }
     }
     if (ps) {

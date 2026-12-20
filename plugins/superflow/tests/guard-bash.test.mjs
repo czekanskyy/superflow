@@ -2249,7 +2249,7 @@ describe('in PowerShell a command is judged the same wherever its statement stan
     '(Get-Item a).b = #', '($a, $b) = #', '($a)[0] = #', '$h = [ordered]@{ a = # }', '$h = @{ a = @{ b = # } }', '$h = @{ a = #; b = 1 }',
     '$h = @{ a = # }', '$h = @{a=#}', '$h = @{ b = 1; "a" = # }', '$h = @{\n  b = 1\n  a = #\n}', '$x = if ($y) { # } else { 1 }',
     "$x = @'\nit's a text\n'@; $y = #", '$x = @"\nsay "it"\n"@\n$y = #', '<# a note #> $x = #', "$x = 'a' # a note\n$y = #",
-    '& { param($a) # } 1', 'if ($x) { 1 } #', 'try { 1 } finally { 2 } #', 'function f($a) { 1 } #', 'switch (1) { 1 { 2 } } #',
+    '& { param($a) # } 1', 'function f { [CmdletBinding()]param($a) # }', 'ls & $x = #', 'if ($x) { 1 } #', 'try { 1 } finally { 2 } #', 'function f($a) { 1 } #', 'switch (1) { 1 { 2 } } #',
     'pwsh -Command { # }', 'cmd /c "ver" ; $x = #',
   ];
   const commands = ['Get-Content .env', 'cat .env', 'rg KEY .env', 'git push origin main', 'gh pr merge 5 --merge', 'Remove-Item -Recurse -Force src', 'pnpm add left-pad'];
@@ -2297,11 +2297,18 @@ describe('in PowerShell a command is judged the same wherever its statement stan
     const own = configFor(root, { ...PROJECT, guard: { ...PROJECT.guard, denyCommands: ['^terraform\\b'] } });
     for (const c of ['terraform plan', '$x = terraform plan', 'try { terraform plan } catch { }']) assert.equal(at(c, { config: own }), 'deny', c);
     assert.equal(at("$x = 'terraform plan'", { config: own }), 'allow');
+    const script = configFor(root, { ...PROJECT, guard: { ...PROJECT.guard, denyCommands: ['^\\./deploy'] } });
+    for (const c of ['./deploy.ps1 --env=prod', '$x = ./deploy.ps1 --env=prod']) assert.equal(at(c, { config: script }), 'deny', c);
+  });
+  test('a text written to a file in a block is judged like on its own', () => {
+    for (const c of ["'{}' > .claude/settings.json", "try {'{}' > .claude/settings.json} catch {}", "if (-not $x) {'{}' > .claude/settings.json}"]) assert.equal(at(c), 'ask', c);
   });
   test('an objection to the whole line is given once', () => {
-    const v = evaluateBash('pnpm add left-pad; $x = 1', { cwd: root, config, exec: mockExec(), branch: 'feature/x', tmpDir: FAKE_TMP, env: {}, dialect: 'powershell' });
-    assert.equal(v.decision, 'ask');
-    assert.equal(v.reason.split('\n').length, 1, v.reason);
+    for (const [c, lines] of [['pnpm add left-pad; $x = 1', 1], ['pnpm add left-pad; $x = pnpm add right-pad', 2]]) {
+      const v = evaluateBash(c, { cwd: root, config, exec: mockExec(), branch: 'feature/x', tmpDir: FAKE_TMP, env: {}, dialect: 'powershell' });
+      assert.equal(v.decision, 'ask');
+      assert.equal(v.reason.split('\n').length, lines, v.reason);
+    }
   });
   test('a line too deep for the second reading keeps the objection of the first', () => {
     const deep = `${'{'.repeat(20000)}${'}'.repeat(20000)}`;
@@ -2345,6 +2352,7 @@ describe('in PowerShell a command is judged the same wherever its statement stan
       '$x = 1 # git push origin main',
       'git -c core.pager=cat log -1',
       'Write-Output = env',
+      './gradlew build -Pmode=env',
       '& $tool --format=env',
       'echo === git push origin main ===',
       'cmd /c "echo { git push origin main }"',

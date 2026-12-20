@@ -2582,20 +2582,21 @@ export function evaluateBash(command, ctxOpts = {}) {
   const ctx = ctxOpts.config && ctxOpts.branchAt ? ctxOpts : makeContext(ctxOpts);
   const { dialect } = ctxOpts;
   const cmds = parseCommandLine(command, { dialect });
-  const verdict = judge(command, cmds, ctx);
+  const objections = judge(command, cmds, ctx);
+  const verdict = combineVerdicts(objections);
   // PowerShell is read a second time, by its statements. The first reading stays what it was, so the second can only add an objection.
   if (verdict?.decision === 'deny') return verdict;
   try {
     const statements = parseCommandLine(command, { dialect, statements: true });
     if (JSON.stringify(statements) === JSON.stringify(cmds)) return verdict;
-    return combineVerdicts([verdict, judge(command, statements, ctx)]);
+    return combineVerdicts([...objections, ...judge(command, statements, ctx)]);
   } catch (err) {
     if (verdict) return verdict;
     throw err;
   }
 }
 
-/** The verdict on the commands of one reading of a command line. */
+/** The objections to the commands of one reading of a command line. */
 function judge(command, cmds, ctx) {
   const out = [];
   const state = { cwd: ctx.cwd, branch: undefined, cmds, text: command };
@@ -2703,7 +2704,7 @@ function judge(command, cmds, ctx) {
       }
     }
   }
-  return combineVerdicts(out);
+  return out;
 }
 
 const RISKY_UNPARSED = /\bgit\b[\s\S]*\b(push|merge)\b|\bgh\s+pr\s+merge\b|\brm\b|remove-item|\brd\b|\bdel\b/i;
