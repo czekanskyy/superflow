@@ -107,6 +107,7 @@ export function makeContext(opts = {}) {
   const config = opts.config ?? loadConfig(cwd);
   const exec = opts.exec ?? defaultExec;
   const branchCache = new Map();
+  const answers = new Map();
   const deadline = Date.now() + (opts.budgetMs ?? TOTAL_BUDGET_MS);
   const ctx = {
     cwd,
@@ -121,11 +122,21 @@ export function makeContext(opts = {}) {
     branchOverride: opts.branch,
     // Night rules (criterion 22): { session, branch, target } of a live marker, or null.
     night: opts.night ? { ...opts.night, files: opts.night.session ? (opts.night.files ?? nightFiles(cwd, config)) : null } : null,
-    /** Runs an external command inside the shared time budget. Throws BudgetExhausted when it is spent. */
+    /** Runs an external command inside the shared time budget, the same one once. Throws BudgetExhausted when the budget is spent. */
     call(file, args, callOpts = {}) {
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) throw new BudgetExhausted('time budget for external checks is exhausted');
-      return exec(file, args, { ...callOpts, timeout: Math.min(CALL_TIMEOUT_MS, remaining) });
+      const key = JSON.stringify([file, args, callOpts]);
+      if (!answers.has(key)) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) throw new BudgetExhausted('time budget for external checks is exhausted');
+        try {
+          answers.set(key, { out: exec(file, args, { ...callOpts, timeout: Math.min(CALL_TIMEOUT_MS, remaining) }) });
+        } catch (err) {
+          answers.set(key, { err });
+        }
+      }
+      const { out, err } = answers.get(key);
+      if (err) throw err;
+      return out;
     },
     branchAt(dir) {
       if (ctx.branchOverride !== undefined) return ctx.branchOverride;
@@ -2569,7 +2580,24 @@ function evalCustom(cmd, ctx, out) {
  */
 export function evaluateBash(command, ctxOpts = {}) {
   const ctx = ctxOpts.config && ctxOpts.branchAt ? ctxOpts : makeContext(ctxOpts);
-  const cmds = parseCommandLine(command, { dialect: ctxOpts.dialect });
+  const { dialect } = ctxOpts;
+  const cmds = parseCommandLine(command, { dialect });
+  const objections = judge(command, cmds, ctx);
+  const verdict = combineVerdicts(objections);
+  // PowerShell is read a second time, by its statements. The first reading stays what it was, so the second can only add an objection.
+  if (verdict?.decision === 'deny') return verdict;
+  try {
+    const statements = parseCommandLine(command, { dialect, statements: true });
+    if (JSON.stringify(statements) === JSON.stringify(cmds)) return verdict;
+    return combineVerdicts([...objections, ...judge(command, statements, ctx)]);
+  } catch (err) {
+    if (verdict) return verdict;
+    throw err;
+  }
+}
+
+/** The objections to the commands of one reading of a command line. */
+function judge(command, cmds, ctx) {
   const out = [];
   const state = { cwd: ctx.cwd, branch: undefined, cmds, text: command };
   if (/\b(iex|invoke-expression)\b/i.test(command) && /\b(irm|iwr|invoke-restmethod|invoke-webrequest|downloadstring|downloadfile)\b/i.test(command)) {
@@ -2676,7 +2704,7 @@ export function evaluateBash(command, ctxOpts = {}) {
       }
     }
   }
-  return combineVerdicts(out);
+  return out;
 }
 
 const RISKY_UNPARSED = /\bgit\b[\s\S]*\b(push|merge)\b|\bgh\s+pr\s+merge\b|\brm\b|remove-item|\brd\b|\bdel\b/i;

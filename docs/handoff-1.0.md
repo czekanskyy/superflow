@@ -1,8 +1,8 @@
 # Superflow 1.0 handoff
 
-Updated 2026-12-19: Superflow 1.0.1 is released. What 1.0.2 took up and what is left is under "Open
-questions". Claims below were true at the time they were written; re-check the repository state before
-acting on them.
+Updated 2026-12-20: Superflow 1.0.2 is released and in use in the pilot project. What came after it and
+what is left is under "Open questions". Claims below were true at the time they were written; re-check the
+repository state before acting on them.
 
 ## Done
 
@@ -196,6 +196,10 @@ acting on them.
 - 1.0.1, 2026-12-19: the guard fixes of #48 (merged 06d4b4d, 5 rounds) and the release PR #49 (merged
   c1d56a3, 2 rounds). The annotated tag `v1.0.1` points at c1d56a3. The GitHub release holds the
   1.0.1 entry of `CHANGELOG.md` and three more lines under "Also check".
+- 1.0.2, 2026-12-19: #50 to #54 (listed under "Open questions") and the release PR #55 (merged 6df8be2,
+  reviewed head df1d8d6). The annotated tag `v1.0.2` points at 6df8be2, and the GitHub release is published.
+  The update from 1.0.1 was checked from GitHub in an isolated config folder. The pilot project has 1.0.2
+  on its `dev` branch since 2026-12-20, with the plugin updated in its main checkout.
 - Local, untracked notes (excluded through `.git/info/exclude`, never commit them):
   - `.local/superflow-1.0-brief.md`: copy of the task document (stages A to F, decisions in section 5).
   - `.local/pilot-inventory.md`: pilot project inventory for stage F.
@@ -337,7 +341,7 @@ What the pilot finds in Superflow itself goes here as a PR into `main` under the
 
 None for the user from stage E. The follow-ups below are for 1.0.x unless they say otherwise.
 
-Taken up for 1.0.2, each with its scope, its "Not seen" list and its rounds in the PR body:
+In 1.0.2, each with its scope, its "Not seen" list and its rounds in the PR body:
 
 - #50, night mode: `finish` gives its worktree a slot of its own and tears it down, and `night` names the
   slot in both places.
@@ -350,16 +354,21 @@ Taken up for 1.0.2, each with its scope, its "Not seen" list and its rounds in t
 - #54, docs only: the update steps of the README and of the 1.0.1 entry (one pair of commands
   for every scope, after the `ref` in every settings file), and two statements of that entry that were too narrow.
 
+After 1.0.2, under "Unreleased" in `CHANGELOG.md`:
+
+- #56, the guard: PowerShell is read a second time, by its statements, so a command behind an assignment, in a
+  block, in `@( )` or after `return` is judged like the plain one. The first reading stays as it was in 1.0.2, and
+  the stricter verdict counts. The first trial night was to wait for this fix and its release.
+
 For a later version (nothing below is started; every guard change gets a scope list and a "Not seen" list
 first):
 
-- **First: the guard does not see a PowerShell command behind an assignment.** `$x = git push origin main`,
-  `$r = gh pr merge 5 --merge`, `$null = Remove-Item -Recurse -Force <path>` and `$x = Get-Content .env` pass,
-  by day and in a night run. So do the same commands in other places, for example in `try { }`, `finally { }`,
-  `switch`, `function f { }`, `@( )` and `ForEach-Object { }`, after `return`, in `if ($x = Get-Content .env)` and in
-  `foreach ($l in Get-Content .env)`. On their own each of them is judged as usual, and `$x = (Get-Content .env)`,
-  `$x = & cat .env` and the bodies of `if` and `foreach` are seen too. The same in 1.0.0
-  and 1.0.1; the README names it since 1.0.2. Found in the fifth review of #51, measured with `evaluateBash`.
+- The guard, PowerShell commands it does not see, the same in 1.0.2 (measured with `evaluateBash` in #56): one
+  written as a text (`Invoke-Expression '...'`, `[scriptblock]::Create('...')`, `Start-Process git
+  -ArgumentList '...'`) or with its name in a variable (`& $cmd push origin main`), and one behind the dot
+  operator (`. git push origin main`). Secret files it does not see: a name in brackets or from the pipeline
+  (`Get-Content (".env")`, `'.env' | Get-Content`), `switch -File .env { }`, and .NET calls
+  (`[IO.File]::ReadAllText('.env')`).
 - The guard, reads of secret files:
   - PowerShell, other ways to write a path with one wildcard or more: `//?/C:/.../*env` and
     `Microsoft.PowerShell.Core\FileSystem::C:/.../*env` pass. So does `. cat apps/*/*env`, with two.
