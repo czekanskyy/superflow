@@ -19,13 +19,15 @@ export function baseName(cmd) {
  *           fromXargs, fromFind, pipeline, pipeIndex, depth, inParens (written inside a `( ... )` subshell)}]
  * Commands found inside $(...), backticks, <(...), bash -c, eval, find -exec and
  * here-documents fed to a shell are included as separate entries.
+ * opts.statements: PowerShell is read by its statements. A command also starts after an assignment, in every
+ * { ... } and ( ... ), and after the words startsStatement knows; a text on its own is no command.
  */
 export function parseCommandLine(input, opts = {}) {
   const depth = opts.depth ?? 0;
-  const state = opts.state ?? { pipeline: 0 };
+  const state = opts.state ?? { pipeline: 0, statements: opts.statements === true };
   const rawCmds = [];
   const ps = opts.dialect === 'powershell';
-  lex(String(input ?? ''), 0, false, rawCmds, depth, state, ps);
+  lex(String(input ?? ''), 0, null, rawCmds, depth, state, ps);
   const out = [];
   for (const rc of rawCmds) {
     for (const c of finalize(rc, state)) out.push(c);
@@ -33,8 +35,26 @@ export function parseCommandLine(input, opts = {}) {
   return out;
 }
 
+// The words that take a { ... } block of their own, which a command may follow on the same line.
+const PS_BLOCK_WORDS = /^(\{|(if|elseif|else|try|catch|finally|for|foreach|while|do|switch|trap|function|filter|class|enum|data)(?![\w-]))/i;
+
+/** True when a PowerShell statement starts after these words: `return`, `$x in` (a foreach), `param(...)`, `try { ... }`. */
+function startsStatement(words) {
+  const first = words[0];
+  const last = words[words.length - 1];
+  if (last.quoted) return false;
+  if (words.length === 1 && /^(return|throw|exit)$/i.test(last.value)) return true;
+  if (words.length === 2 && /^in$/i.test(last.value) && first.raw.startsWith('$')) return true;
+  return /^param\(/i.test(last.value) || (last.value.endsWith('}') && PS_BLOCK_WORDS.test(first.raw));
+}
+
+// A PowerShell here-string opens at the end of a line, and closes at the start of one.
+const HERE_STRING = /@(['"])[ \t]*\r?\n/y;
+
 // ps: PowerShell (and cmd) quoting: backslash is literal, backtick escapes, '' inside single quotes.
-function lex(src, pos, stopAtParen, out, depth, state, ps = false) {
+// closer: the bracket that ends this part of the text, or null. Returns its index, or the length of src.
+function lex(src, pos, closer, out, depth, state, ps = false) {
+  const statements = ps && state.statements;
   let i = pos;
   let cmd = newCmd(i);
   let word = null;
@@ -62,6 +82,7 @@ function lex(src, pos, stopAtParen, out, depth, state, ps = false) {
       awaiting = null;
     } else {
       cmd.words.push(w);
+      if (statements && startsStatement(cmd.words)) cmd = newCmd(i);
     }
     word = null;
   }
@@ -73,6 +94,8 @@ function lex(src, pos, stopAtParen, out, depth, state, ps = false) {
       cmd.pipeIndex = pipeIndex;
       cmd.sep = sep;
       cmd.inParens = parenDepth > 0;
+      // A text on its own is a value: only & runs the command it names.
+      if (statements && !cmd.called && /^@?['"]/.test(cmd.words[0]?.raw)) cmd.words = [];
       out.push(cmd);
       if (sep === '|' || sep === '|&') pipeIndex++;
       else {
@@ -84,6 +107,7 @@ function lex(src, pos, stopAtParen, out, depth, state, ps = false) {
       pipeIndex = 0;
     }
     cmd = newCmd(i);
+    cmd.called = sep === '&';
   }
   function consumeHeredocs() {
     while (pending.length) {
@@ -106,7 +130,10 @@ function lex(src, pos, stopAtParen, out, depth, state, ps = false) {
   }
   function substitution(startIdx, innerStart) {
     // $( ... ) or <( ... ): parse the inside recursively, return the index after ')'.
-    const end = lex(src, innerStart, true, out, depth + 1, state, ps);
+    return nested(startIdx, innerStart, ')', depth + 1);
+  }
+  function nested(startIdx, innerStart, close, at) {
+    const end = lex(src, innerStart, close, out, at, state, ps);
     word.value += src.slice(startIdx, Math.min(end + 1, src.length));
     return end + 1;
   }
@@ -114,7 +141,7 @@ function lex(src, pos, stopAtParen, out, depth, state, ps = false) {
     let j = i + 1;
     while (j < src.length && src[j] !== '`') j += src[j] === '\\' ? 2 : 1;
     const inner = src.slice(i + 1, Math.min(j, src.length));
-    lex(inner, 0, false, out, depth + 1, state);
+    lex(inner, 0, null, out, depth + 1, state);
     word.value += src.slice(i, Math.min(j + 1, src.length));
     return j + 1;
   }
@@ -143,6 +170,52 @@ function lex(src, pos, stopAtParen, out, depth, state, ps = false) {
 
   while (i < src.length) {
     const c = src[i];
+    if (statements) {
+      HERE_STRING.lastIndex = i;
+      const here = HERE_STRING.exec(src);
+      if (here) {
+        startWord();
+        word.quoted = true;
+        i += here[0].length;
+        const at = src.indexOf(`\n${here[1]}@`, i - 1);
+        const end = at < 0 ? src.length : at;
+        while (i < end) {
+          if (here[1] === '"' && src[i] === '$' && src[i + 1] === '(') {
+            i = substitution(i, i + 2);
+            continue;
+          }
+          if (here[1] === '"' && src[i] === '`') i++;
+          word.value += src[i] ?? '';
+          i++;
+        }
+        i = Math.max(i, end + 3);
+        continue;
+      }
+      if (c === '<' && src[i + 1] === '#') {
+        endWord();
+        const end = src.indexOf('#>', i + 2);
+        i = end < 0 ? src.length : end + 2;
+        continue;
+      }
+      // The session runs a block itself, so a cd in one is followed (same depth).
+      if (c === '{' || (c === '(' && word !== null)) {
+        startWord();
+        i = c === '{' ? nested(i, i + 1, '}', depth) : substitution(i, i + 1);
+        continue;
+      }
+      if (c === '}' && closer === '}') {
+        endCmd('}');
+        return i;
+      }
+      // An assignment, or the key of a hash table: what stands before the sign is no command.
+      const n = cmd.words.length;
+      if (c === '=' && (n === 0 || (n === 1 && word === null) || /^[$[]/.test(cmd.words[0].raw))) {
+        word = null;
+        i++;
+        cmd = newCmd(i);
+        continue;
+      }
+    }
     if (ps) {
       if (c === '`') {
         if (src[i + 1] === '\n') {
@@ -382,7 +455,7 @@ function lex(src, pos, stopAtParen, out, depth, state, ps = false) {
         cmd.start = i;
         continue;
       }
-      if (stopAtParen) {
+      if (closer === ')') {
         endCmd(')');
         return i;
       }
