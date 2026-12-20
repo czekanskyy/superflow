@@ -365,8 +365,9 @@ first):
 
 - The guard, PowerShell commands it does not see, the same in 1.0.2 (measured with `evaluateBash` in #56): one
   written as a text (`Invoke-Expression '...'`, `[scriptblock]::Create('...')`, `Start-Process git
-  -ArgumentList '...'`) or with its name in a variable (`& $cmd push origin main`), and one behind the dot
-  operator (`. git push origin main`). Secret files it does not see: a name in brackets or from the pipeline
+  -ArgumentList '...'`) or with its name in a variable (`& $cmd push origin main`), one behind the dot
+  operator (`. git push origin main`), and one that touches the bracket before it (`if ($x) { 1 }cat .env`,
+  `& {param($a)cat .env}`). Secret files it does not see: a name in brackets or from the pipeline
   (`Get-Content (".env")`, `'.env' | Get-Content`), `switch -File .env { }`, and .NET calls
   (`[IO.File]::ReadAllText('.env')`).
 - The guard, reads of secret files:

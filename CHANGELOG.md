@@ -28,10 +28,11 @@ Otherwise, or when `claude plugin list` still shows an older version after that:
 
 Run `claude plugin list` again: every copy says 1.0.3, except one whose project folder is gone. Then start a new session.
 
-If you come from 1.0.1 or older and your project sets `worktree.setup`, read what the 1.0.2 entry says about it first.
+If you come from 1.0.1 or older and your project sets `worktree.setup`, read what the 1.0.2 entry says about it before the
+next task.
 
-The guard, in PowerShell: a command is judged the same wherever its statement stands, by day and in a night run.
-In 1.0.0 to 1.0.2 these passed, and are refused now like the plain command:
+The guard, in PowerShell: a command in the places below is judged like the plain one, by day and in a night run. In
+1.0.0 to 1.0.2 it passed there:
 
 - behind an assignment: `$x = Get-Content .env`, `$x = git push origin main`, `$null = Remove-Item -Recurse -Force src`,
   also in a condition (`if ($x = Get-Content .env)`) and in a hash table (`@{ a = cat .env }`)
@@ -49,6 +50,8 @@ Some lines that 1.0.2 allows are caught too, also when they do no harm:
   refusing.
 - After a `cd` in a block that does not run there (`function f { cd .. }`), the rest of the line is judged in the
   other folder.
+- At night, a file written by a relative path after `Pop-Location` in a `finally { }`, or after a `cd` to a variable in
+  a block, is refused. Use an absolute path.
 - A few rare lines that only name a command are refused, such as `enum M { env }`.
 
 What the guard still does not see in PowerShell, such as a command written as a text (`Invoke-Expression '...'`), is in
