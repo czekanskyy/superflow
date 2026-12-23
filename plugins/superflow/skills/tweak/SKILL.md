@@ -87,5 +87,13 @@ Gate: <summary line>
 ```
 
 **Next step:** pick the next small change or triage the next request.
-Prompt: `/superflow:tweak <next exact change>`
-Prompt: `/superflow:triage <next request>`
+
+For the next small change:
+```
+/superflow:tweak <next exact change>
+```
+
+For any other request:
+```
+/superflow:triage <next request>
+```

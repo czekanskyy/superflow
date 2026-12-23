@@ -81,5 +81,13 @@ Deferred: <items the user skipped>
 ```
 
 **Next step:** apply the deferred items later or move on to regular work.
-Prompt: `/superflow:align <folder or area to re-check>`
-Prompt: `/superflow:triage <next request>`
+
+To check an area again, for example for the deferred items:
+```
+/superflow:align <folder or area to re-check>
+```
+
+To move on:
+```
+/superflow:triage <next request>
+```

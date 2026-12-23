@@ -95,4 +95,7 @@ Options: <n>   Sources: <n>   Unverified claims: <n>
 ```
 
 **Next step:** record the choice once the user agrees with it, or plan the work it leads to.
-Prompt: `/superflow:decide <the question> (see <note path>)`
+
+```
+/superflow:decide <the question> (see <note path>)
+```

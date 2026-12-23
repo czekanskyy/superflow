@@ -200,5 +200,13 @@ Follow-ups: <minor findings, open questions>
 ```
 
 **Next step:** continue with the next task of the spec, or review the merged state.
-Prompt: `/superflow:build <spec path> <next task id>`
-Prompt: `/superflow:review <PR number>`
+
+While the spec has unbuilt tasks:
+```
+/superflow:build <spec path> <next task id>
+```
+
+To review the merged state:
+```
+/superflow:review <PR number>
+```

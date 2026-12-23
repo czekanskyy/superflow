@@ -109,4 +109,7 @@ Proposed criteria: <n>   Status: <unchanged | set to draft>
 ```
 
 **Next step:** accept the spec once the design reads right, then build its first task.
-Prompt: `/superflow:build <spec path> <first task id>`
+
+```
+/superflow:build <spec path> <first task id>
+```

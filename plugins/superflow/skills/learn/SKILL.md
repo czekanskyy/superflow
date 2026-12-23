@@ -77,4 +77,7 @@ Apply: <one line per draft: the file it changes, or where to post it>
 
 **Next step:** read the drafts, apply the project changes yourself, and post the Superflow draft if
 it holds.
-Prompt: `/superflow:triage Apply the project changes drafted in <folder>`
+
+```
+/superflow:triage Apply the project changes drafted in <folder>
+```

@@ -87,5 +87,13 @@ Follow-ups: <similar places, open questions>
 ```
 
 **Next step:** independent review of the fix before merge, or the next bug.
-Prompt: `/superflow:review <PR number>`
-Prompt: `/superflow:fix <next report>`
+
+Before the merge:
+```
+/superflow:review <PR number>
+```
+
+For the next bug:
+```
+/superflow:fix <next report>
+```

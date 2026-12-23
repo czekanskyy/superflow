@@ -44,6 +44,10 @@ const D9 = {
   learn: { flag: true, night: false, mainUse: 'Turns a lesson from this session or a night report into drafted changes' },
 };
 
+// The stack skills of task document 5.5 (criterion 29, D10), checked once each exists: listed, with
+// `paths`, short, pointing to the makers' docs, and loadable in any session.
+const STACK_SKILLS = { nextjs: 'https://nextjs.org/docs', payload: 'https://payloadcms.com/docs', rust: 'https://doc.rust-lang.org/', tauri: 'https://v2.tauri.app/' };
+
 /** The frontmatter of a SKILL.md: top-level keys to values, and the lines YAML would reject. */
 function frontmatter(file) {
   const block = fs.readFileSync(file, 'utf8').match(/^---\r?\n([\s\S]*?)\r?\n---/);
@@ -139,6 +143,50 @@ describe('every SKILL.md (criterion 13)', () => {
   }
 });
 
+/**
+ * Every `**Next step:**` of a skill text with the prompts under it, up to the next one or the next
+ * heading. A prompt is the text of its own code block; `when` is the line right above that block,
+ * empty when a blank line stands there.
+ */
+function nextSteps(text) {
+  return text.split('**Next step:**').slice(1).map((part) => {
+    const body = part.split(/^#{1,6} /m)[0];
+    const prompts = [...body.matchAll(/^(.*)\n([ \t]*)```\n([\s\S]*?)\n\2```$/gm)].map(([, when, , code]) => ({ when: when.trim(), text: code.trim() }));
+    // What stands between the Next step sentence and the first block: nothing, or one line on when to use it.
+    const between = body.split(/^[ \t]*```$/m)[0].split(/\n\s*\n/).slice(1).map((p) => p.trim()).filter(Boolean);
+    return { prompts, between };
+  });
+}
+
+describe('the next step of every skill is a prompt to copy', () => {
+  test('the parser tells a prompt in a code block from an inline one, and reads the line above each block', () => {
+    assert.deepEqual(nextSteps('**Next step:** go.\n\n```\n/superflow:guide <x>\n```\n')[0], { prompts: [{ when: '', text: '/superflow:guide <x>' }], between: [] });
+    assert.deepEqual(nextSteps('- T0: **Next step:** go.\n\n  ```\n  /superflow:guide\n  ```\n\n- T1: **Next step:** no.\n')[0].prompts, [{ when: '', text: '/superflow:guide' }]);
+    const two = nextSteps('**Next step:** go.\n\nFirst:\n```\n/superflow:guide\n```\n\nThen:\n```\nMerge PR <n>\n```\n')[0];
+    assert.deepEqual(two, { prompts: [{ when: 'First:', text: '/superflow:guide' }, { when: 'Then:', text: 'Merge PR <n>' }], between: ['First:'] });
+    assert.deepEqual(nextSteps('**Next step:** go.\nPrompt: `/superflow:guide`\n\n## 2. More\n\n```\nx\n```\n')[0].prompts, []);
+  });
+
+  for (const { name } of skills) {
+    const text = fs.readFileSync(path.join(SKILLS, name, 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+
+    test(`${name} labels no prompt inline and puts a code block under every Next step`, () => {
+      assert.ok(!text.includes('Prompt: `'), 'a prompt stands in a code block of its own, without the label');
+      const steps = nextSteps(text);
+      // The stack skills guide other work and end no reply of their own.
+      if (!Object.hasOwn(STACK_SKILLS, name)) assert.ok(steps.length, 'no **Next step:**');
+      for (const { prompts, between } of steps) {
+        assert.ok(prompts.length, 'a **Next step:** without a code block');
+        assert.ok(between.length <= 1, `text before the first prompt: ${between.join(' / ')}`);
+        for (const p of prompts) {
+          assert.ok(p.text && !p.text.includes('\n'), `one prompt per block: ${p.text}`);
+          if (prompts.length > 1) assert.match(p.when, /:$/, `a line above the block says when to use: ${p.text}`);
+        }
+      }
+    });
+  }
+});
+
 describe('guide', () => {
   test('declares no allowed-tools, so it never asks for a permission rule (D23)', () => {
     const guide = skills.find((s) => s.name === 'guide');
@@ -156,7 +204,7 @@ describe('triage routes', () => {
   const triage = fs.readFileSync(path.join(SKILLS, 'triage', 'SKILL.md'), 'utf8');
 
   test('prints /superflow:specify <slug> for T2 and T3 instead of spawning the planner (D26)', () => {
-    assert.match(triage, /- T2 or T3: \*\*Next step:\*\*[^\n]*\n\s*Prompt: `\/superflow:specify [^`]*, tier Tn, risk paths: [^`]*<slug>`/);
+    assert.match(triage, /- T2 or T3: \*\*Next step:\*\*[^\n]*\n\n {2}```\n {2}\/superflow:specify [^\n]*, tier Tn, risk paths: [^\n]*<slug>\n {2}```$/m);
     assert.doesNotMatch(triage, /Spawn superflow:planner/);
   });
 
@@ -166,7 +214,7 @@ describe('triage routes', () => {
   });
 
   test('sends a bug to /superflow:fix, red first in every tier', () => {
-    assert.match(triage, /- A bug, in any tier: \*\*Next step:\*\*[^\n]*\n\s*Prompt: `\/superflow:fix </);
+    assert.match(triage, /- A bug, in any tier: \*\*Next step:\*\*[^\n]*\n\n {2}```\n {2}\/superflow:fix </);
     assert.match(triage, /^Route: tweak \| build \| fix \| specify first$/m);
     assert.match(triage, /^\| T1 \| [^|]* \| a bug: `\/superflow:fix`; anything else: `\/superflow:build`/m);
   });
@@ -441,9 +489,10 @@ describe('the process skills (criterion 24)', () => {
       });
 
       test('ends its reply with the next command to type', () => {
-        const tail = body.trimEnd().split(/\r?\n/).slice(-6).join('\n');
-        assert.match(tail, /^\*\*Next step:\*\*/m);
-        assert.match(tail, /^Prompt: `\/superflow:[\w-]+[^`]*`$/m);
+        const last = nextSteps(body).at(-1);
+        assert.ok(last, 'no **Next step:**');
+        assert.ok(last.prompts.some((p) => /^\/superflow:[\w-]+/.test(p.text)), 'no /superflow: command to copy');
+        assert.match(body.trimEnd(), /\n```$/, 'the reply ends with the last prompt');
       });
 
       test('has a should-trigger, a should-not-trigger and a behaviour eval', () => {
@@ -466,10 +515,6 @@ describe('the process skills (criterion 24)', () => {
     });
   }
 });
-
-// The stack skills of task document 5.5 (criterion 29, D10), checked once each exists: listed, with
-// `paths`, short, pointing to the makers' docs, and loadable in any session.
-const STACK_SKILLS = { nextjs: 'https://nextjs.org/docs', payload: 'https://payloadcms.com/docs', rust: 'https://doc.rust-lang.org/', tauri: 'https://v2.tauri.app/' };
 
 describe('the stack skills (criterion 29)', () => {
   for (const name of Object.keys(STACK_SKILLS).filter((s) => skills.some((k) => k.name === s))) {
@@ -686,7 +731,7 @@ describe('build and prove (criterion 25)', () => {
   test('the night run and its report hand the final PR to prove in the morning (criterion 25)', () => {
     for (const name of ['night', 'report']) {
       const text = fs.readFileSync(path.join(SKILLS, name, 'SKILL.md'), 'utf8');
-      assert.match(text.slice(text.lastIndexOf('**Next step:**')), /^Prompt: `\/superflow:prove <final PR number>`$/m, name);
+      assert.ok(nextSteps(text).at(-1)?.prompts.some((p) => p.text === '/superflow:prove <final PR number>'), name);
     }
   });
 });
@@ -770,7 +815,7 @@ describe('launch and design (criterion 28, D27)', () => {
     assert.match(read('audit'), /Head: <full sha> on <branch> Tree: clean \| <n> uncommitted files/);
     assert.match(read('audit'), /Audit: <report path> Head: <short sha> Tree: clean \| <n> uncommitted files/);
     assert.match(launch, /its `Head:` and `Tree:` values\./);
-    assert.match(read('audit'), /Prompt: `\/superflow:launch`/);
+    assert.match(read('audit'), /``` \/superflow:launch ```/);
   });
 
   test('launch changes nothing: no DNS, hosting, deploy, release, tag, push or workflow', () => {

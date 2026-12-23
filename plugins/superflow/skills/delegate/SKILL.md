@@ -111,4 +111,7 @@ Changed: nothing (this skill never writes code; a fix is a task for the user to 
 ```
 
 **Next step:** fold the kept findings into the review, or fix them.
-Prompt: `/superflow:review <PR number or branch>`
+
+```
+/superflow:review <PR number or branch>
+```

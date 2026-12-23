@@ -74,17 +74,36 @@ for T3.
 
 ## 6. Next step
 
-End your reply with exactly one Next step paragraph, filled in for the tier you picked (one prompt,
-or two when a realistic alternative exists):
+End your reply with exactly one Next step, filled in for the tier you picked: one line, then the
+prompt in a code block that holds only the text to paste. When a realistic alternative exists, give
+two blocks, each after a short line that says when to use it.
 
 - T0: **Next step:** apply the quick fix.
-  Prompt: `/superflow:tweak <exact change: file or page, old text, new text>`
+
+  ```
+  /superflow:tweak <exact change: file or page, old text, new text>
+  ```
+
 - T1: **Next step:** build the task.
-  Prompt: `/superflow:build <task summary> | criteria: <numbered acceptance criteria>`
+
+  ```
+  /superflow:build <task summary> | criteria: <numbered acceptance criteria>
+  ```
+
 - A bug, in any tier: **Next step:** fix it red first.
-  Prompt: `/superflow:fix <what happens, what should happen, how to reproduce>`
+
+  ```
+  /superflow:fix <what happens, what should happen, how to reproduce>
+  ```
+
 - T2 or T3: **Next step:** write the spec before any code. `specify` starts only when you type it.
-  Prompt: `/superflow:specify <request in your own words, with the answers from step 4>, tier Tn, risk paths: <expected risk paths or none>, slug <slug>`
+
+  ```
+  /superflow:specify <request in your own words, with the answers from step 4>, tier Tn, risk paths: <expected risk paths or none>, slug <slug>
+  ```
 
 **Next step:** once the routed task is merged, triage the next request the same way.
-Prompt: `/superflow:triage <the next request in your own words>`
+
+```
+/superflow:triage <the next request in your own words>
+```

@@ -121,4 +121,7 @@ merge any kept `AGENTS.md` or `CLAUDE.md` with the skeleton by hand; each teamma
 plugin once.
 
 **Next step:** size the first task with the new setup.
-Prompt: `/superflow:triage <describe the first task>`
+
+```
+/superflow:triage <describe the first task>
+```

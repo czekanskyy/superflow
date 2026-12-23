@@ -68,5 +68,13 @@ the user did not pick stays untouched. Do not start building here.
 ## 5. Next step
 
 **Next step:** build the first picked group.
-Prompt: `/superflow:build update <group> as in <paths.reports>/deps-YYYY-MM-DD.md`
-Prompt: `/superflow:specify upgrade <family> to <major version>` (for a major)
+
+For a group that holds no major:
+```
+/superflow:build update <group> as in <paths.reports>/deps-YYYY-MM-DD.md
+```
+
+For a major, which gets a spec first:
+```
+/superflow:specify upgrade <family> to <major version>
+```

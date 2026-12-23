@@ -50,7 +50,7 @@ never its value.
 
 Replace `paths.handoff` (create its folder if needed), in the `languages.docs` language:
 
-```
+````
 # Handoff, <YYYY-MM-DD HH:MM>
 
 Claims below were true at that time; check the repository before acting on them.
@@ -70,9 +70,16 @@ Branch: <branch> at <short sha>   Tree: clean | <n> files changed (<paths>)
 
 ## Next
 <the one thing to do first, and why>
-Prompt: `<the exact prompt to start it>`
-Also useful: `<one or two other prompts>`
+
 ```
+<the exact prompt to start it>
+```
+
+Also useful, <when to use it>:
+```
+<another prompt; one or two, each in a block of its own>
+```
+````
 
 Every section has content or "none". Keep the note short enough to read in two minutes; the links
 carry the detail.
@@ -85,5 +92,13 @@ Done: <n>   In progress: <n>   Open questions: <n>   Redacted: <n>
 ```
 
 **Next step:** start the next session from the note.
-Prompt: `Read <paths.handoff> and continue with its Next section`
-Prompt: `/superflow:guide`
+
+As the first message of that session:
+```
+Read <paths.handoff> and continue with its Next section
+```
+
+To see where the work stands instead:
+```
+/superflow:guide
+```
