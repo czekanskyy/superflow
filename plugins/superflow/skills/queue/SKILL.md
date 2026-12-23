@@ -197,8 +197,17 @@ Armed: <run id, start, end> or not armed
 Warnings: <queue longer than the box, unchecked preconditions>
 ```
 
-End your reply with exactly one Next step paragraph, filled in:
+End your reply with exactly one Next step, filled in: one line, then each prompt that applies in a
+code block of its own that holds only the text to paste, after the line that says when to use it:
 
 **Next step:** start the run, or settle what is not queued yet.
-Prompt: `/superflow:night --until <HH:MM>` (or `--for <hours>`; skip it when the run is already armed or set to arm on its own)
-Prompt: `/superflow:specify <request that has no accepted spec>` (only when something was not queued)
+
+Unless the run is already armed or set to arm on its own (`--for <hours>` works too):
+```
+/superflow:night --until <HH:MM>
+```
+
+Only when something was not queued:
+```
+/superflow:specify <request that has no accepted spec>
+```

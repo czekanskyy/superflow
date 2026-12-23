@@ -94,7 +94,11 @@ The same rules bind the implementer and the reviewer.
   validation. A test that no break turns red is rewritten. The PR names the break each test catches.
 - "Tests added: none" only with a reason.
 
-## Report format (at most 30 lines)
+## Report format
+
+The orchestrator reads this report to decide the next step: gate, send back, or ask the user. Fill every
+field with what that decision needs, and quote only the lines of output that show a result. Paste no
+large part of a file or a log: the orchestrator can read the branch.
 
 ```
 STATUS: DONE | BLOCKED | FAILED

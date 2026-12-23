@@ -20,10 +20,11 @@ If the report is empty or says nothing about expected behaviour, ask for it and 
 
 ## 1. Reproduce and find the cause
 
-- Read the docs in `docs.index` that matter, then spawn one or more `superflow:explorer` subagents in
-  parallel (model from `models.explorer`, pass `${CLAUDE_PLUGIN_ROOT}`) to locate the code path, the
-  existing tests around it and recent changes (`git log` on those files). When they return, read the
-  stack skills of the files involved, as `/superflow:build` step 1 picks them, before reproducing.
+- Read the docs in `docs.index` that matter, then locate the code path, the existing tests around it
+  and recent changes (`git log` on those files). For anything beyond a couple of greps, spawn one or
+  more `superflow:explorer` subagents in parallel (model from `models.explorer`, pass
+  `${CLAUDE_PLUGIN_ROOT}`); a smaller search you do yourself. Then read the stack skills of the files
+  involved, as `/superflow:build` step 1 picks them, before reproducing.
 - Reproduce before touching code: a failing test, a script or exact steps. A report you cannot
   reproduce is not fixed by guessing. Ask the user for what is missing in one `AskUserQuestion`
   round, or stop with "not reproducible" and what you tried.
@@ -68,8 +69,9 @@ Follow `/superflow:build` from its step 2 (branch), with these changes:
   After two failed fixes, switch the implementer to `models.implementerEscalation` for the third.
 - After three failed fixes, stop fixing and question the design: what the three attempts assumed,
   why the structure may be wrong, and what change would make the bug impossible (often a spec:
-  `/superflow:specify`). Notify `--priority high` and report it. In a night run, defer the task with
-  that reason instead.
+  `/superflow:specify`). Notify with
+  `node "${CLAUDE_PLUGIN_ROOT}/scripts/notify.mjs" --priority high --title "<project>: fix blocked" --message "<branch>: three fixes failed, the design needs a look"`
+  and report it. In a night run, defer the task with that reason instead.
 - The pull request body, under the "how it was checked" heading, shows the regression test red
   before the fix (output excerpt) and green after, or the approved gap with the closest check
   before and after the fix, and states the root cause in one line.
@@ -87,5 +89,13 @@ Follow-ups: <similar places, open questions>
 ```
 
 **Next step:** independent review of the fix before merge, or the next bug.
-Prompt: `/superflow:review <PR number>`
-Prompt: `/superflow:fix <next report>`
+
+Before the merge:
+```
+/superflow:review <PR number>
+```
+
+For the next bug:
+```
+/superflow:fix <next report>
+```

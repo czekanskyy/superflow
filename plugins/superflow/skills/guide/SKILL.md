@@ -59,7 +59,7 @@ Pick the single best next skill from the state, in this order:
 | Docs feel stale after big merges | `/superflow:align` |
 | Periodic dependency review | `/superflow:upgrade` |
 
-Give the reason in one line and the prompt in a code block.
+Give the reason in one line; the prompt goes into the Next step of step 4.
 
 When the question is which skill fits, pick from the whole set:
 
@@ -113,4 +113,7 @@ plain words, because a scheduled fire runs only skills Claude may invoke itself:
 ## 4. Next step
 
 **Next step:** the one proposed skill.
-Prompt: `<the prompt from step 3>`
+
+```
+<the prompt from step 3>
+```

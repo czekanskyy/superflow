@@ -49,7 +49,7 @@ user which files or patterns triggered it, leave the branch as it is, and sugges
 Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/gate.mjs" --tier T0 --base <remote>/<integration> --post-status`.
 It needs the branch pushed for the commit status, so push first: `git push -u <remote> <branch>`.
 Gate red: read the first error, fix it once if it is caused by the change, commit, rerun. Red twice:
-stop and notify (`notify.mjs --priority high --title "<project>: quick fix blocked" --message "<branch>: gate failed twice"`).
+stop and notify: `node "${CLAUDE_PLUGIN_ROOT}/scripts/notify.mjs" --priority high --title "<project>: quick fix blocked" --message "<branch>: gate failed twice"`.
 
 ## 5. Pull request
 
@@ -57,13 +57,12 @@ stop and notify (`notify.mjs --priority high --title "<project>: quick fix block
 the body written to that file with the Write tool first (the guard reads it before the command
 runs), at an absolute path in the system temp folder with forward slashes
 (`node -p "require('os').tmpdir()"` prints it; on Windows never a typed `/tmp/...`, which the Write
-tool and the shell read as two different folders).
+tool and the shell read as two different folders), never into the repo.
 
 - Title: `pullRequest.titleFormat` with the same summary, in the `languages.pullRequests` language.
 - Body: one `## <heading>` per entry of `pullRequest.sections`, in that order and language. Fill
   what changed, why, how it was checked (paste the gate summary line and say the `local-gate` status
   is green on the head SHA), risk ("none, T0"), assumptions. No tool attribution, no em-dash.
-- Write the body to a file in the scratchpad or temp dir, never into the repo.
 
 ## 6. Merge
 
@@ -87,5 +86,13 @@ Gate: <summary line>
 ```
 
 **Next step:** pick the next small change or triage the next request.
-Prompt: `/superflow:tweak <next exact change>`
-Prompt: `/superflow:triage <next request>`
+
+For the next small change:
+```
+/superflow:tweak <next exact change>
+```
+
+For any other request:
+```
+/superflow:triage <next request>
+```

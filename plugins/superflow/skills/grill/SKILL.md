@@ -100,4 +100,7 @@ Problem: <one line>   Goal: <one line>   Success: <the measure>
 End the turn here: the user reads the brief, corrects any assumption, and starts the next step.
 
 **Next step:** size the brief and route it (T2 and T3 go on to a spec).
-Prompt: `/superflow:triage <brief path>`
+
+```
+/superflow:triage <brief path>
+```

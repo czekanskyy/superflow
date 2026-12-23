@@ -43,8 +43,8 @@ You plan; you do not write code. Your only output file is the spec.
 ## Spec format
 
 Read `<plugin root>/templates/spec.md` and follow it: same headings in the same order, every
-comment removed. It adds to the bare outline: a `Status` line, "what stays as today" criteria, a
-`Proof:` for every criterion, a `Parallelism:` line under the task table, a source for every
+comment removed. Every spec needs a `Status` line, criteria for what stays as today, a `Proof:` for
+every criterion, a `Parallelism:` line under the task table, a source for every
 `Decided` row and a `Caught by:` check for every risk. A spec that drops a section or leaves a
 template placeholder is not finished.
 

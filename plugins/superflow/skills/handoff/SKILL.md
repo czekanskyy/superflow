@@ -16,8 +16,9 @@ Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/config.mjs"`. If it fails or reports th
 `.claude/workflow.json`. Run `/superflow:init` to set it up, then run this again." Never continue
 with guessed values. Keep `paths.handoff`, `paths.specs`, `branches` and `languages.docs` in mind.
 
-This skill writes one file, `paths.handoff`, and nothing else: it commits, pushes and changes no
-code. A night run keeps its own state and report; this note is for a person or the next day session.
+This skill writes one file, `paths.handoff`, and nothing else. It never commits, never pushes and
+never changes code. A night run keeps its own state and report; this note is for a person or the next
+day session.
 
 ## 1. Collect the state, read-only
 
@@ -50,7 +51,7 @@ never its value.
 
 Replace `paths.handoff` (create its folder if needed), in the `languages.docs` language:
 
-```
+````
 # Handoff, <YYYY-MM-DD HH:MM>
 
 Claims below were true at that time; check the repository before acting on them.
@@ -70,9 +71,16 @@ Branch: <branch> at <short sha>   Tree: clean | <n> files changed (<paths>)
 
 ## Next
 <the one thing to do first, and why>
-Prompt: `<the exact prompt to start it>`
-Also useful: `<one or two other prompts>`
+
 ```
+<the exact prompt to start it>
+```
+
+Also useful, <when to use it>:
+```
+<another prompt; one or two, each in a block of its own>
+```
+````
 
 Every section has content or "none". Keep the note short enough to read in two minutes; the links
 carry the detail.
@@ -85,5 +93,13 @@ Done: <n>   In progress: <n>   Open questions: <n>   Redacted: <n>
 ```
 
 **Next step:** start the next session from the note.
-Prompt: `Read <paths.handoff> and continue with its Next section`
-Prompt: `/superflow:guide`
+
+As the first message of that session:
+```
+Read <paths.handoff> and continue with its Next section
+```
+
+To see where the work stands instead:
+```
+/superflow:guide
+```

@@ -152,5 +152,13 @@ risk-path rows and manual checks, merge it yourself), then the deferred tasks.
 
 **Next step:** prove the final pull request on the night head, read it, do its manual checks and
 merge it yourself, then act on the deferred tasks.
-Prompt: `/superflow:prove <final PR number>`
-Prompt: `/superflow:review <final PR number>`
+
+First, to prove it:
+```
+/superflow:prove <final PR number>
+```
+
+Then, for a review of it:
+```
+/superflow:review <final PR number>
+```

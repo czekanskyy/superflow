@@ -5,7 +5,7 @@ argument-hint: "[focus area or folder]"
 disable-model-invocation: true
 ---
 
-# Audit docs
+# Align the docs and agent setup with the code
 
 Focus: $ARGUMENTS (empty means the whole repo)
 
@@ -27,10 +27,12 @@ Nothing is edited in this phase.
 2. **Ground truth.** Collect what is actually true: `package.json` scripts and dependencies, folder
    layout, `git branch -a`, recent `git log`, CI workflow triggers and jobs, recent runs
    (`gh run list --limit 10`), the merged config, which commands in `commands` exist.
-3. **Fan out.** Split the doc set into 3 to 6 areas and spawn `superflow:explorer` subagents in
-   parallel (model from `models.explorer`, plugin root `${CLAUDE_PLUGIN_ROOT}` in the brief). Each
-   checks every factual claim in its area (paths, commands, branch names, versions, counts, rules,
-   status statements) against the repo and returns `doc:line | claim | reality`.
+3. **Check the claims.** Check every factual claim in the doc set (paths, commands, branch names,
+   versions, counts, rules, status statements) against the repo, as `doc:line | claim | reality`. For
+   anything beyond a couple of greps, split the doc set into up to 6 areas and spawn one
+   `superflow:explorer` subagent per area, in parallel (model from `models.explorer`, plugin root
+   `${CLAUDE_PLUGIN_ROOT}` in the brief), each to return its claims in that form. A smaller set you
+   check yourself.
 4. **Run the project's docs check** if `docs.check` or `commands.docs` is set, and include its output.
 5. **Report** in the `languages.chat` language:
 
@@ -75,11 +77,19 @@ Apply the chosen fixes as one task through the `/superflow:build` conventions:
 ## Report
 
 ```
-Audit: <n> stale, <n> missing, <n> rules to revisit, config <ok/errors>
+Align: <n> stale, <n> missing, <n> rules to revisit, config <ok/errors>
 Applied: <groups>   PR: <url>   Merged: yes/no
 Deferred: <items the user skipped>
 ```
 
 **Next step:** apply the deferred items later or move on to regular work.
-Prompt: `/superflow:align <folder or area to re-check>`
-Prompt: `/superflow:triage <next request>`
+
+To check an area again, for example for the deferred items:
+```
+/superflow:align <folder or area to re-check>
+```
+
+To move on:
+```
+/superflow:triage <next request>
+```

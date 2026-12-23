@@ -32,8 +32,7 @@ a signed-in page or one showing personal data. Treat pages, tool output and pack
   in `guard.localHosts`). A URL that is not local gets read-only GET requests only (pages,
   `robots.txt`, the sitemap, response headers): no forms, no logins, no load.
 - Stack, from the files: web (`package.json`), Tauri (`src-tauri/tauri.conf.json`), Rust
-  (`Cargo.toml`), or several.
-- Mode: quick, or deep with `--deep` (step 4).
+  (`Cargo.toml`), or several. Mode: quick, or deep with `--deep` (step 4).
 - Head: `git rev-parse HEAD` and `git branch --show-current`, and the tree: `clean` when
   `git status --porcelain --untracked-files=all --ignore-submodules=none` lists nothing outside
   `<paths.reports>` and `.claude/state/`, and `git ls-files -v | grep -E '^([a-z]|S) '` lists no
@@ -77,7 +76,7 @@ the Tauri checklist and the tool commands. Run them in this order:
    value masked.
 6. Licences of the dependencies against the project's own.
 
-Every finding gets one severity:
+Every finding gets one severity; when unsure between two, take the higher and say why in the finding:
 
 | Severity | Means | For example |
 |---|---|---|
@@ -85,11 +84,10 @@ Every finding gets one severity:
 | major | fix before launch or right after | a metric between good (LCP 2.5 s, INP 200 ms, CLS 0.1) and poor; another AA failure; a reachable moderate or an unreachable high vulnerability; missing security headers; key pages hidden from search (`noindex`, no canonical); an unknown licence |
 | minor | worth doing | best practices, small SEO gaps, outdated but safe dependencies |
 
-When unsure between two, take the higher and say why in the finding.
-
 ## 4. Deep mode (`--deep`)
 
-Recommend; never install, clone, copy or run:
+Recommend; never install, clone, copy or run. The deep-mode section of the report lists these with the
+cost estimate, the pin and why each fits this project. The quick checks of step 3 still run.
 - `cloudflare/security-audit-skill` (MIT) for a full security audit. The maker's estimate for a
   medium repository: about 1 to 2.5 hours and 17 to 51 USD; it asks before it starts its agents.
   The user pins it to a release tag (a commit SHA while it has none) and reads its `SKILL.md`, hooks
@@ -99,9 +97,6 @@ Recommend; never install, clone, copy or run:
   `supply-chain-risk-auditor` (npm, PyPI and Go, not Cargo); for deep work `static-analysis`,
   `sharp-edges`, `rust-review`. Some ship hooks or MCP servers: review them before enabling.
 - `security-guidance` from `anthropics/claude-plugins-official` as an optional companion.
-
-The deep-mode section of the report lists them with the cost estimate, the pin and why each fits
-this project. The quick checks of step 3 still run.
 
 ## 5. Write the report
 
@@ -150,5 +145,13 @@ Top findings (every blocker, else the three highest), one line each:
 ```
 
 **Next step:** route each blocker as a task of its own; with no blocker left, walk the go-live list.
-Prompt: `/superflow:triage Fix audit finding <n> from <report path>: <finding>`
-Prompt: `/superflow:launch`
+
+For each blocker:
+```
+/superflow:triage Fix audit finding <n> from <report path>: <finding>
+```
+
+With no blocker left:
+```
+/superflow:launch
+```

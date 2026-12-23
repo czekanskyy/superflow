@@ -20,9 +20,9 @@ pushes. Answer in English until the config names `languages.chat`.
 - `git rev-parse --show-toplevel`; not a git repository: stop and say `git init` comes first.
 - `node "${CLAUDE_PLUGIN_ROOT}/scripts/config.mjs" --validate`: exit 0 means Superflow is already
   set up. Say so and stop unless the user asked to set it up again. Exit 1 (the config does not
-  validate, or holds a removed key) or 2 (it cannot be read): show its lines, point to
-  `MIGRATION.md` for removed keys, and stop; replacing that config is offered only when the user
-  asks for it. A missing config is the case this skill is for.
+  validate, or holds a removed key) or 2 (it cannot be read): show its lines, with the link to the
+  migration guide that the line for a removed key ends with, and stop; replacing that config is
+  offered only when the user asks for it. A missing config is the case this skill is for.
 - The stack, from the files: `package.json` with `next` and `payload` (preset `nextjs-payload`),
   `src-tauri/tauri.conf.json`, `src-tauri/tauri.conf.json5` or `src-tauri/Tauri.toml` (`tauri`),
   `Cargo.toml` (`rust`).
@@ -121,4 +121,7 @@ merge any kept `AGENTS.md` or `CLAUDE.md` with the skeleton by hand; each teamma
 plugin once.
 
 **Next step:** size the first task with the new setup.
-Prompt: `/superflow:triage <describe the first task>`
+
+```
+/superflow:triage <describe the first task>
+```

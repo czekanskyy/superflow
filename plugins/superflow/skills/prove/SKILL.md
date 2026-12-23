@@ -57,20 +57,12 @@ For each criterion take the first kind that can show it; its `Proof:` line says 
 2. API calls and logs. Requests to a local server only (a host in `guard.localHosts`) that runs
    from this checkout, as for the browser below, for example `curl -sS -i http://localhost:<port>/`,
    and that server's output from this run. Never a production or shared host or real credentials.
-3. The browser, last, only for what a person would see or do. For a web criterion check the four
-   failure modes in order and stop at the first that fails: it compiles; it runs without errors
-   (terminal and console); it behaves as intended; React-level behaviour. The first two come from
-   the cheap tier: a dev server started from this checkout (for Next.js, `.next/dev/lock` inside
-   it), its compile issues and its terminal errors. A server that answers on the port but runs from
-   another checkout or branch proves nothing here. Driver order:
-   - Next.js 16.3 or later on Turbopack with `agent-browser` installed: next-dev-loop (the built-in
-     `/_next/mcp` endpoint plus agent-browser);
-   - otherwise `playwright-cli`, when installed;
-   - otherwise the row is manual-untested.
-   A Tauri webview: only Windows WebView2 offers a debugging port; on macOS and Linux the rendered
-   check is manual-untested. No server from this checkout: start `commands.dev` from it when that
-   is set (in the background; step 6 stops it). Without `commands.dev`, or with its port taken by
-   another server, the browser rows are manual-untested.
+3. The browser, last, only for what a person would see or do. First read
+   `${CLAUDE_PLUGIN_ROOT}/skills/prove/references/browser.md`: the failure modes in the order to
+   check them, the server, the driver and Tauri webviews. A server that answers on the port but runs
+   from another checkout or branch proves nothing here. The driver is next-dev-loop with
+   `agent-browser` (Next.js 16.3 or later on Turbopack), else `playwright-cli`, when installed; with
+   neither the row is manual-untested.
 4. A check only a person can make (a screen reader, a real device, an inbox, a payment provider's
    dashboard): manual-untested, with what to check in one line.
 
@@ -151,5 +143,13 @@ Manual checks: <row numbers and what to check> | none
 ```
 
 **Next step:** fix the failed rows; with none failed, review the change.
-Prompt: `/superflow:build fix the failed proof rows on <branch>: <rows>`
-Prompt: `/superflow:review <PR number or branch>`
+
+When a row failed:
+```
+/superflow:build fix the failed proof rows on <branch>: <rows>
+```
+
+With none failed:
+```
+/superflow:review <PR number or branch>
+```

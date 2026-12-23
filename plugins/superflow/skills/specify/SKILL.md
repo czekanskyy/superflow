@@ -71,9 +71,13 @@ the answer to this round. Do not start building.
 
 ## 5. Next step
 
-End your reply with exactly one Next step paragraph, filled in:
+End your reply with exactly one Next step, filled in: one line, then the prompt in a code block that
+holds only the text to paste:
 
 **Next step:** build the first task of the accepted spec.
-Prompt: `/superflow:build <paths.specs>/<slug>.md task 1`
+
+```
+/superflow:build <paths.specs>/<slug>.md task 1
+```
 
 When tasks are independent, add one line naming which can run in parallel and how to start them.

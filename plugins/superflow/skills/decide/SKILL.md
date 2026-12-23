@@ -87,4 +87,7 @@ Choice: <one line>   Follow-ups: <n>
 ```
 
 **Next step:** carry the decision into the plan, or size the follow-up work.
-Prompt: `/superflow:triage <first follow-up of the decision>`
+
+```
+/superflow:triage <first follow-up of the decision>
+```
