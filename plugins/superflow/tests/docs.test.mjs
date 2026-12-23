@@ -102,6 +102,8 @@ const docTexts = () => [
 ];
 const dirs = (d) => fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
 const SKILL_NAMES = dirs(path.join(PLUGIN, 'skills'));
+/** The skills added after 1.0.0. The entry of 1.0.0 and the 1.0 list of MIGRATION.md are history and do not name them. */
+const ADDED_SINCE_1_0 = ['cli'];
 const TEMPLATE_SKILLS = dirs(path.join(PLUGIN, 'templates', 'skills'));
 const RUNNERS = fs.readdirSync(path.join(PLUGIN, 'templates', 'runners')).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3)).sort();
 const PRESETS = Object.fromEntries(
@@ -129,7 +131,7 @@ const section2 = (text, heading) => {
 };
 
 describe('skills in the docs (criterion 32)', () => {
-  test('the skill list is the one the D9 table fixes (27 skills)', () => assert.equal(SKILL_NAMES.length, 27));
+  test('the skill list is the one the D9 table fixes (28 skills)', () => assert.equal(SKILL_NAMES.length, 28));
 
   test('WORKFLOW.md, the README and guide name every skill by its slash command', () => {
     for (const file of [WORKFLOW, README, GUIDE]) {
@@ -465,10 +467,11 @@ describe('MIGRATION.md (criterion 32)', () => {
   });
 
   test('the list of new skills is every skill without a 0.5 name', () => {
-    const fresh = SKILL_NAMES.filter((s) => !Object.values(RENAMED_SKILLS).includes(s));
+    const fresh = SKILL_NAMES.filter((s) => !Object.values(RENAMED_SKILLS).includes(s) && !ADDED_SINCE_1_0.includes(s));
     const line = flat.match(/New in 1\.0, with no 0\.5 name: ([^.]+)\./);
     assert.ok(line, 'no "New in 1.0" list');
     assert.deepEqual(ticked(line[1]).sort(), fresh);
+    assert.deepEqual(ticked(flat.match(/Added after 1\.0: ([^.]+)\./)?.[1] ?? '').sort(), ADDED_SINCE_1_0);
   });
 
   test('the settings steps name the old and new keys, the new source and the commands that remove the old plugin', () => {
@@ -549,6 +552,20 @@ describe('MIGRATION.md (criterion 32)', () => {
   });
 });
 
+describe('the CLI check in the docs', () => {
+  test('WORKFLOW.md and the README say what the SessionStart hook does, how often, and what it sends', () => {
+    for (const file of [WORKFLOW, README]) {
+      const flat = read(file).replace(/\s+/g, ' ');
+      assert.match(flat, /at most once in 24 hours/, rel(file));
+      assert.match(flat, /npm registry/, rel(file));
+    }
+    const flat = read(WORKFLOW).replace(/\s+/g, ' ');
+    assert.match(flat, /only in a project with `\.claude\/workflow\.json`/);
+    assert.match(flat, /nothing about you is sent/);
+    assert.match(flat, /never blocks a session/);
+  });
+});
+
 describe('CHANGELOG.md (criterion 32, D24)', () => {
   const text = read(CHANGELOG);
   const entries = changelogEntries();
@@ -566,10 +583,12 @@ describe('CHANGELOG.md (criterion 32, D24)', () => {
     assert.doesNotMatch(text, /planned for 0\.1\.2/);
   });
 
-  test('the 1.0.0 entry names every skill and points to MIGRATION.md and NOTICE.md', () => {
+  test('the 1.0.0 entry names every skill it shipped and points to MIGRATION.md and NOTICE.md; a newer entry names each skill added since', () => {
     const first = entries.find((e) => e.name === '1.0.0').text;
     const names = ticked(first);
-    assert.deepEqual(SKILL_NAMES.filter((s) => !names.includes(s)), []);
+    assert.deepEqual(SKILL_NAMES.filter((s) => !names.includes(s)), ADDED_SINCE_1_0);
+    const newer = entries.slice(0, entries.findIndex((e) => e.name === '1.0.0')).map((e) => e.text).join('\n');
+    assert.deepEqual(ADDED_SINCE_1_0.filter((s) => !slash(s).test(newer)), []);
     assert.match(first, /`MIGRATION\.md`/);
     assert.match(first, /`NOTICE\.md`/);
   });

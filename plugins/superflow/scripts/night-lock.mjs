@@ -55,6 +55,30 @@ export function parseTime(spec, from) {
   return ms;
 }
 
+function checkBoxArgs(args) {
+  const hasUntil = args.until !== undefined;
+  const hasFor = args.for !== undefined;
+  if (!hasUntil && !hasFor) throw new LockError('acquire needs --until <HH:MM | ISO time> or --for <hours>', 2);
+  if (hasUntil && hasFor) throw new LockError('use either --until or --for, not both', 2);
+}
+
+/** The time box of `--until` or `--for` with an optional `--start`, as { startMs, endMs }. */
+export function timeBox(args, now) {
+  checkBoxArgs(args);
+  const startMs = args.start !== undefined ? parseTime(args.start, now) : now;
+  let endMs;
+  if (args.for !== undefined) {
+    const hours = Number(args.for);
+    if (!Number.isFinite(hours) || hours <= 0) throw new LockError('--for needs a positive number of hours', 2);
+    endMs = startMs + hours * HOUR_MS;
+  } else {
+    endMs = parseTime(args.until, Math.max(startMs, now));
+  }
+  if (endMs <= now) throw new LockError('the end time is in the past', 1);
+  if (endMs <= startMs) throw new LockError('the end time is not after the start time', 1);
+  return { startMs, endMs };
+}
+
 /** Unique run id: UTC timestamp plus a random suffix. */
 export function newRunId(now = Date.now()) {
   const stamp = new Date(now).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
@@ -244,23 +268,10 @@ export function acquire(args, ctx) {
 
 function acquireLocked(args, c) {
   dropExpired(c);
-  const hasUntil = args.until !== undefined;
-  const hasFor = args.for !== undefined;
-  if (!hasUntil && !hasFor) throw new LockError('acquire needs --until <HH:MM | ISO time> or --for <hours>', 2);
-  if (hasUntil && hasFor) throw new LockError('use either --until or --for, not both', 2);
+  checkBoxArgs(args);
   refuseLegacyRun(c);
 
-  const startMs = args.start !== undefined ? parseTime(args.start, c.now) : c.now;
-  let endMs;
-  if (hasFor) {
-    const hours = Number(args.for);
-    if (!Number.isFinite(hours) || hours <= 0) throw new LockError('--for needs a positive number of hours', 2);
-    endMs = startMs + hours * HOUR_MS;
-  } else {
-    endMs = parseTime(args.until, Math.max(startMs, c.now));
-  }
-  if (endMs <= c.now) throw new LockError('the end time is in the past', 1);
-  if (endMs <= startMs) throw new LockError('the end time is not after the start time', 1);
+  const { startMs, endMs } = timeBox(args, c.now);
   const max = maxRunHours(c);
   if (endMs - startMs > max * HOUR_MS + 1) {
     throw new LockError(`the time box is longer than night.maxRunHours (${max} hours)`, 1);

@@ -48,7 +48,25 @@ Arm nothing, claim nothing and write nothing on any stop here. Never continue wi
 
 ## 1. Arm (only with --until or --for)
 
-With `--until` or `--for`, arm the run first:
+With `--until` or `--for`, first check the command line tools, with the same time arguments:
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/cli-check.mjs" --json --until <time>` (or `--for <hours>`, plus
+`--start <time>` when given). It changes nothing.
+- `loginCoversWindow` of `clis.claude` is `false`: the Claude login ends before the run would. Say so
+  with `loginExpiresAt`, give the command below and stop without arming.
+
+  ```
+  claude auth login
+  ```
+
+- `review.codex.enabled` is on in the config and `login` of `clis.codex` is `out`: warn that Claude
+  alone will review this run ("single-family review"), name `codex login`, and go on. With Codex
+  switched off in the config leave its login out.
+- Anything else in `problems`, such as an outdated version, is a warning: print it with its command and
+  go on. `unknown`, `null` or a check that fails is no reason to stop.
+
+Never update a CLI or log in during a night run: a warning is for the morning.
+
+Then arm the run:
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/night-lock.mjs" acquire --until <time>` (or `--for <hours>`,
 plus `--start <time>` and `--resumable` when given). It refuses a box longer than
 `night.maxRunHours`, an end in the past and a second valid marker: print its message and stop.

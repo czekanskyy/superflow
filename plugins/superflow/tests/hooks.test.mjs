@@ -127,7 +127,7 @@ describe('PreToolUse guards fail closed (D12, criterion 22)', () => {
   test('every hook fed malformed input exits 0 with no output or one JSON object', () => {
     const cwd = fakeRepo();
     const inputs = ['', 'not json', '{', '[]', 'null', '42', '{"tool_name":"Bash"}', '{"tool_name":"Bash","tool_input":{"command":42}}', '{"tool_name":"Edit","tool_input":null}'];
-    for (const hook of ['guard-bash.mjs', 'guard-files.mjs', 'post-edit.mjs', 'stop-check.mjs', 'notify-hook.mjs']) {
+    for (const hook of ['guard-bash.mjs', 'guard-files.mjs', 'post-edit.mjs', 'stop-check.mjs', 'notify-hook.mjs', 'cli-check-hook.mjs']) {
       for (const input of inputs) {
         const r = spawnSync(process.execPath, [path.join(HOOKS, hook)], { input, cwd, encoding: 'utf8', env: { ...process.env, CLAUDE_PLUGIN_ROOT: '' } });
         assert.equal(r.status, 0, `${hook} <- ${input}: ${r.stderr}`);

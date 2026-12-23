@@ -23,8 +23,8 @@ guessed values. Keep `stage`, `branches`, `paths` and `languages.chat` in mind a
 ## 1. A question was asked
 
 Read `${CLAUDE_PLUGIN_ROOT}/WORKFLOW.md` (setting up a project, from idea to release, tiers, branch
-flow, gate, risk paths, models and limits, review policy, guard rules, notifications, skill catalog,
-night mode, scenarios, FAQ) and answer from it in a few lines, naming the section. Where the project's config differs from the manual's defaults, say
+flow, gate, risk paths, models and limits, review policy, guard rules, notifications, command line
+tools, skill catalog, night mode, scenarios, FAQ) and answer from it in a few lines, naming the section. Where the project's config differs from the manual's defaults, say
 what the config says. If the manual does not cover it, say so; do not guess.
 
 ## 2. Show the state
@@ -71,7 +71,7 @@ When the question is which skill fits, pick from the whole set:
 | `/superflow:fix` | a bug, in any tier: failing regression test first |
 | `/superflow:review` | an independent review of a PR or branch |
 | `/superflow:prove` | fresh evidence for each acceptance criterion, in a table for the PR (`build` runs it for T2 and T3) |
-| `/superflow:delegate` | a read-only second opinion from Codex or Grok on a diff, a plan or a decision (`review` runs it for risky T2 and all T3) |
+| `/superflow:delegate` | a read-only second opinion from Codex or Grok on a diff, a plan, a decision or a failure the work is stuck on (`review` runs it for risky T2 and all T3, `build` and `fix` before their last retry) |
 | `/superflow:grill` | a vague idea turned into a brief, one question at a time (starts only when you type it) |
 | `/superflow:research` | one question answered in a sourced note with a recommendation (starts only when you type it) |
 | `/superflow:decide` | a decision recorded as an ADR or in the project's decisions file (starts only when you type it) |
@@ -92,6 +92,7 @@ When the question is which skill fits, pick from the whole set:
 | `/superflow:rust` | Rust work for the toolchain in use: errors, lints, tests, the cargo gate steps (Claude loads it when it works on Rust files) |
 | `/superflow:tauri` | Tauri v2 apps: capabilities and permissions, commands and state, CSP, updater, signing, tests (Claude loads it when it works on Tauri files) |
 | `/superflow:guide` | this guide: where the work stands and what to run next |
+| `/superflow:cli` | whether the `codex` and `claude` CLIs are current and logged in, with the command that fixes each problem; read-only |
 
 `/superflow:init` offers three presets, and copies the project skills each needs into
 `.claude/skills/` of the project, where they start as `/<name>`:

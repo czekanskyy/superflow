@@ -92,7 +92,11 @@ settings and the steps to take by hand. Changes per release are in [CHANGELOG.md
 Requirements: Claude Code 2.1.329 or later, Node 20 or newer, git, and the GitHub CLI (`gh`) logged
 in for pull requests and commit statuses. A second opinion from Codex or Grok is optional: `review`
 uses the Codex plugin for Claude Code when it is installed and says "single-family review" when it
-is not.
+is not. The config names a Codex model by its family (`sol`, `astra`), and the newest one is used.
+
+In a project with `.claude/workflow.json` a hook checks at session start, at most once in 24 hours, that
+the `codex` and `claude` CLIs are current and logged in, and prints one line when they are not. It asks
+the npm registry for the newest versions and sends nothing about you.
 
 ## Skills
 
@@ -119,7 +123,7 @@ Build and review:
 | `/superflow:fix <bug>` | you or Claude | Red first in every tier: reproduce, root cause, failing regression test, minimal fix, then the `build` steps |
 | `/superflow:prove <spec task or PR>` | you or Claude | Fresh evidence per acceptance criterion, cheapest first, in a table for the PR (`build` runs it for T2 and T3) |
 | `/superflow:review <PR or branch>` | you or Claude | Independent review, security pass on risk paths, a second opinion on risky work |
-| `/superflow:delegate <diff, plan or decision>` | you or Claude | A read-only second opinion from Codex CLI or Grok CLI; fails when the other CLI changed a file |
+| `/superflow:delegate <diff, plan, decision or diagnose>` | you or Claude | A read-only second opinion from Codex CLI or Grok CLI, or a diagnosis when the work is stuck; fails when the other CLI changed a file |
 
 Stack skills (Claude loads them when it works on matching files, and `build`, `fix` and `specify`
 name them): `/superflow:nextjs`, `/superflow:payload`, `/superflow:rust`, `/superflow:tauri`.
@@ -139,6 +143,7 @@ Release and upkeep:
 | `/superflow:audit [--deep]` | you | Lab Web Vitals, WCAG 2.2 AA, SEO, dependencies, a quick security pass and licences as a report; never fixes |
 | `/superflow:launch [URL]` | you or Claude | The go-live list with read-only checks; reads the latest audit; never changes DNS or production |
 | `/superflow:guide` | you or Claude | Read-only state summary and one proposed next skill |
+| `/superflow:cli` | you or Claude | Whether the `codex` and `claude` CLIs are current and logged in, with the command that fixes each problem; changes nothing |
 | `/superflow:align [area]` | you | Compares docs and agent setup with the real code, then fixes what you pick |
 | `/superflow:upgrade` | you | Inventory of outdated packages, researched per family, one dated report; installs nothing |
 | `/superflow:handoff` | you | A dated note for the next session that links instead of copying and holds no secrets |

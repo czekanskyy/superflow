@@ -108,6 +108,7 @@ flowchart TD
   end
   subgraph anytime [Any time]
     guide
+    cli
     align
     upgrade
     handoff
@@ -134,6 +135,7 @@ flowchart TD
 7. **Release.** `/superflow:audit` reports on the app, `/superflow:launch` walks the go-live list
    with that report, and the project skills `release`, `deploy` and `release-stage` ship it.
 8. **Any time.** `/superflow:guide` says where the work stands and what to run next,
+   `/superflow:cli` checks that the `codex` and `claude` CLIs are current and logged in,
    `/superflow:align` brings docs in step with the code, `/superflow:upgrade` plans dependency
    updates, `/superflow:handoff` leaves a note for the next session, and `/superflow:learn` turns a
    lesson into drafted changes.
@@ -271,6 +273,21 @@ Default role mapping (override any of it in `models`):
 | `dep-researcher` | haiku (read-only) |
 | writer (PR bodies, docs, log) | haiku |
 
+Codex runs on models of its own, set in `review.codex` with an effort each:
+
+- `T2risk` (default `sol`, high): the first review round of a T2 task on risk paths;
+- `T3` (default `astra`, high): every review round of a T3 task;
+- `escalation` (default `astra`, high): every later review round of a T2 task on risk paths, the one
+  repeat of a `T2risk` call that failed or ran out of time, and the diagnosis of a failure an
+  implementer is stuck on (see Review policy).
+
+A model of letters alone is a **family**. Codex knows no such names, so `delegate.mjs` reads the list
+Codex prints (`codex debug models`, else the one shipped with the CLI) and takes the listed model
+`gpt-<version>-<family>` with the highest version, for example `sol -> gpt-6.2-sol`, which it names on
+stderr. So a new release of a family is used without a change here. Any other name is a model's own and
+passes unchanged: write `gpt-6.2-sol` to stay on one. When no list can be read or it has no such family,
+the call says so and Codex runs on its default model; an empty string always asks for that.
+
 Usage thresholds (`limits`, percent of your weekly limit):
 - **75 (`lowerEffortAt`):** subagent effort drops one level; models stay.
 - **90 (`warnAt`):** push warning, finish only small tasks already started, write a handoff prompt to
@@ -282,10 +299,16 @@ Usage thresholds (`limits`, percent of your weekly limit):
 - T0: none beyond the gate.
 - T1: `reviewer` on the T1 model, fresh context, against the plan in the PR.
 - T2: `reviewer` on the T2/T3 model against the spec; on risk paths also a security pass and a Codex
-  review (`review.codex.T2risk`).
+  review (`review.codex.T2risk` in the first round, `review.codex.escalation` in every later one).
 - T3: `reviewer` plus Codex adversarial review (`review.codex.T3`).
-- Codex only reviews, never writes code. If it is missing or out of limits, review continues with
-  Claude and the PR says "single-family review".
+- Codex only reviews and diagnoses, never writes code. If it is missing or out of limits, review
+  continues with Claude and the PR says "single-family review".
+- Diagnosis: when an implementer is stuck (T2 after the second red gate, a bug in T2 or T3 after the
+  second failed fix), `build` and `fix` ask Codex once for the root cause with its evidence, the
+  hypotheses it rejected and the smallest fix in words, before the last retry on
+  `models.implementerEscalation`. The notes it gets hold the failing output, what was tried and what
+  changed, and no secret, since they go to OpenAI. The implementer checks the answer against the code
+  before it uses it. Without Codex the retry runs as usual.
 - At most `review.maxRounds` fix rounds (default 2), then the orchestrator asks you.
 - Findings carry a concrete failure scenario and a severity (blocker, major, minor). No style nits.
 - A bug fix, or a T2 or T3 logic task, without red-to-green evidence in its PR gets CHANGES, unless
@@ -360,6 +383,23 @@ Messages carry only a title and a link.
 | high | a question waits for you, usage at 90 or 95 percent, a task was set aside after two red gates |
 | low | PR ready, merged into the integration branch, report written |
 
+## Command line tools
+
+`/superflow:cli` checks the `codex` and `claude` CLIs on PATH: the installed version, the newest one and
+the login. It only reads. It names the command for each problem (`codex update`, `claude update`,
+`codex login`, `claude auth login`), and you run it.
+
+- `codex` is outdated below `latest`, `claude` below `stable`; the newest version shows either way.
+- The newest versions come from the public npm registry; nothing about you is sent. Of the Claude login
+  only its state and its end date are read, never the e-mail address or the organization.
+- No network, no answer in time or an unknown format is "unknown", which is not a problem. Neither is a
+  CLI that is not installed.
+
+A `SessionStart` hook runs the same check when a session starts or resumes: only in a project with
+`.claude/workflow.json` and at most once in 24 hours for the whole machine. It prints one line when there
+is a problem and nothing otherwise, takes at most 5 seconds and never blocks a session. `night` runs the
+check before it arms a run (see Night mode).
+
 ## Skill catalog
 
 "You" in the Starts column means the skill starts only when you type it
@@ -391,6 +431,7 @@ start the others when a request fits, and a trigger starts `night` from a prompt
 | `/superflow:audit` | you | `/superflow:audit --deep http://localhost:3000` |
 | `/superflow:launch` | you or Claude | `/superflow:launch https://example.com` |
 | `/superflow:guide` | you or Claude | `/superflow:guide` |
+| `/superflow:cli` | you or Claude | `/superflow:cli` |
 | `/superflow:align` | you | `/superflow:align docs/` |
 | `/superflow:upgrade` | you | `/superflow:upgrade` |
 | `/superflow:handoff` | you | `/superflow:handoff Finish task 3 of the newsletter spec` |
@@ -428,7 +469,9 @@ It needs the `night` config key, with these keys:
    earlier night has no final pull request yet.
 2. **Arm and run.** `/superflow:night --until 06:00` (or `--for 8`, optionally `--start <time>`)
    arms the run (a marker plus a sleep lock; the box may not exceed `night.maxRunHours`), claims it
-   and works the queue. Start it from a trigger or by hand. A trigger's prompt is written in plain
+   and works the queue. Before arming it checks the CLIs: a Claude login that ends before the run would
+   stops it, with `claude auth login` as the fix. A logged-out Codex (reviews then come from Claude
+   alone) and an outdated CLI are only warnings, and nothing is updated at night. Start it from a trigger or by hand. A trigger's prompt is written in plain
    words, because a scheduled fire runs only skills Claude may invoke itself:
    `Run the superflow night skill with --until 06:00`.
 3. **The night branch.** The run fetches the target, cuts the night branch from it and pushes it.
@@ -530,8 +573,9 @@ first, then patches in one T1 PR, families separately as T2, majors one by one w
 **Do I need GitHub Actions?** Not for task PRs: the local gate and its commit status replace CI there.
 Keep CI on PRs into protected branches.
 
-**What if the gate is red twice?** The implementer gets one escalation attempt on the stronger model.
-Still red: the task stops, you get a notification and a report.
+**What if the gate is red twice?** The implementer gets one escalation attempt on the stronger model, in
+T2 with a diagnosis by Codex when it is available. Still red: the task stops, you get a notification and
+a report.
 
 **Can an agent merge into my protected branch?** No. The bash guard refuses it. Server-side branch
 protection is still recommended, because hooks only see what runs through Claude Code.

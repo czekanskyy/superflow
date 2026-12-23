@@ -126,8 +126,9 @@
     "securityReviewOnRisk": true,
     "codex": {
       "enabled": true,
-      "T2risk": { "effort": "high" },
-      "T3": { "effort": "high" }
+      "T2risk": { "model": "sol", "effort": "high" },
+      "T3": { "model": "astra", "effort": "high" },
+      "escalation": { "model": "astra", "effort": "high" }
     }
   },
   "limits": {

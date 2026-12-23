@@ -66,7 +66,9 @@ Follow `/superflow:build` from its step 2 (branch), with these changes:
 - Models: `models.implementer` and `models.reviewerT1` for T1; the T2 and T3 models for those tiers.
   A failed fix is one that leaves the regression test red, or a gate that stays red because of it,
   or, with an approved gap, a closest check that still shows the bug.
-  After two failed fixes, switch the implementer to `models.implementerEscalation` for the third.
+  After two failed fixes, switch the implementer to `models.implementerEscalation` for the third. In
+  T2 and T3 get the diagnosis of `/superflow:build` step 4 first, from the worktree the test or the
+  gate failed in, and hand it over as that step says.
 - After three failed fixes, stop fixing and question the design: what the three attempts assumed,
   why the structure may be wrong, and what change would make the bug impossible (often a spec:
   `/superflow:specify`). Notify with

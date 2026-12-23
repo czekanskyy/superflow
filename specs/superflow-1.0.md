@@ -289,7 +289,7 @@ Parallelism: none by decision (D29: tasks run one after another in the main sess
 | D6 | Test policy and night model | Decided (task document 5.2, 5.3) | As criteria 7 to 12 and 15 to 23. | n/a |
 | D7 | Where old names may live in code | Assumed | Only in `scripts/lib/legacy.mjs` (old marker folder, old lock, old env names), so the naming test has a one-file allow-list. | Keep. |
 | D8 | Old env var names | Assumed | Ignored with one stderr warning naming the new name (they are debug and tuning knobs). | Keep. |
-| D9 | `disable-model-invocation` per skill (rule 5.4: only skills no skill, subagent or trigger invokes, and only with side effects) | Decided (task document 5.4, research 6.3) | See the D9 table below: 12 flagged, 15 listed. Skills chain only along triage -> tweak, build, fix; build -> prove, review; review -> delegate; night -> triage, tweak, build, fix, review, report. Every other hand-off is the next command printed for the user. | n/a |
+| D9 | `disable-model-invocation` per skill (rule 5.4: only skills no skill, subagent or trigger invokes, and only with side effects) | Decided (task document 5.4, research 6.3) | See the D9 table below: 12 flagged, 16 listed (`cli` was added after 1.0). Skills chain only along triage -> tweak, build, fix; build -> prove, review; review -> delegate; night -> triage, tweak, build, fix, review, report. Every other hand-off is the next command printed for the user. | n/a |
 | D10 | Stack skills: plugin with `paths`, or `init` templates (task document 5.5) | Assumed (research 2.2, 2.4, 3.20 item 7) | Plugin with `paths`. Why: they update with the plugin, while a template copied by `init` freezes at install time and drifts from the workflow it serves; four descriptions of at most 200 characters (about 800 characters) fit the listing budget even if `paths` saves nothing (the docs do not confirm a saving, criterion 31 measures it); `build`, `specify` and `fix` name the stack skill for the project, so weak auto-triggering (the Vercel study: not invoked in 56% of cases) does not matter; project-specific facts still go into the project skills `init` generates. Fallback if the listing overflows: shorten descriptions, then move `rust` and `tauri` to `init` templates. | Keep. |
 | D11 | Description length | Assumed (research 2.4) | At most 200 characters, main use first. | Keep. |
 | D12 | Guard failure mode | Assumed (research 2.9) | `onFailure: "block"` on the PreToolUse guards; at night an internal guard error denies; in the day an internal error still allows, as in 0.5. | Keep. |
@@ -328,6 +328,7 @@ D9 table (listed = description in Claude's context; flag = `disable-model-invoca
 | report | `night` | report file | listed |
 | launch | nobody | none (read-only checks) | listed |
 | guide | nobody | none | listed |
+| cli (added after 1.0) | nobody | none (read-only) | listed |
 | nextjs, payload, rust, tauri | stack skills read by `build`, `specify`, `fix` | none | listed |
 | specify | nobody (D26) | spec file | flag |
 | align | nobody | fixes after asking | flag |

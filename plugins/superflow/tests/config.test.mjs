@@ -307,6 +307,37 @@ describe('removed keys (criterion 6)', () => {
   });
 });
 
+describe('review.codex (model families and the escalation)', () => {
+  test('the defaults: sol for risky T2, astra for T3 and for the escalation, effort high in all', () => {
+    const { codex } = readJson(DEFAULTS_FILE).review;
+    assert.deepEqual(codex, {
+      enabled: true,
+      T2risk: { model: 'sol', effort: 'high' },
+      T3: { model: 'astra', effort: 'high' },
+      escalation: { model: 'astra', effort: 'high' },
+    });
+  });
+  test('a project overrides each value on its own and keeps the rest', () => {
+    const own = { ...PROJECT, review: { codex: { T2risk: { effort: 'medium' }, escalation: { model: 'gpt-6.2-sol' } } } };
+    assert.deepEqual(validateProject(own), []);
+    const { codex } = configFor(fakeRepo(), own).review;
+    assert.deepEqual(codex.T2risk, { model: 'sol', effort: 'medium' });
+    assert.deepEqual(codex.T3, { model: 'astra', effort: 'high' });
+    assert.deepEqual(codex.escalation, { model: 'gpt-6.2-sol', effort: 'high' });
+  });
+  test('escalation takes a model and an effort like T2risk and T3, and nothing else', () => {
+    const check = (escalation) => validateProject({ ...PROJECT, review: { codex: { escalation } } });
+    assert.ok(check({ effort: 'max' }).some((p) => p.startsWith('review.codex.escalation.effort:')));
+    assert.ok(check({ model: 3 }).some((p) => p.startsWith('review.codex.escalation.model:')));
+    assert.ok(check({ round: 2 }).some((p) => p.startsWith('review.codex.escalation.round: unknown key')));
+  });
+  test('the example config is valid and shows all three choices', () => {
+    const example = readJson(path.join(SCRIPTS, '..', '..', '..', 'examples', 'workflow.example.json'));
+    assert.deepEqual(validateProject(example), []);
+    assert.deepEqual(example.review.codex, readJson(DEFAULTS_FILE).review.codex);
+  });
+});
+
 describe('schema identity', () => {
   test('the schema $id is the Superflow URL', () => {
     assert.equal(readJson(SCHEMA_FILE).$id, 'https://github.com/czekanskyy/superflow/schema/workflow.schema.json');
