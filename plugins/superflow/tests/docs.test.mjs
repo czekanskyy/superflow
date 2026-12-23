@@ -650,7 +650,7 @@ describe('NOTICE.md (criterion 32, research 3.21 and 3.22)', () => {
       const skill = file.startsWith('skills/') ? file.split('/')[1] : 'init';
       assert.match(entry[5], word(skill), `${name}: named by ${skill}`);
     }
-    const agents = read(path.join(PLUGIN, 'templates', 'agents.md'));
+    const agents = read(path.join(PLUGIN, 'templates', 'agents.template.md'));
     const credits = [...agents.matchAll(/https:\/\/\S+?(?=[),;]|\.?(?:\s|$))/g)].map((m) => m[0]);
     assert.equal(credits.length, 2, 'the AGENTS.md template credits two sources');
     for (const url of credits) assert.ok(entries.some((e) => e[1] === url), `credit ${url}`);
