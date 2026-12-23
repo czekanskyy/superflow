@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.0.5
+
+Removing a worktree no longer asks, and no longer leaves a folder behind on Windows.
+
+- New `scripts/worktree-remove.mjs`, used by `build`, `night`, `review` and `prove` in place of
+  `git worktree remove`. It takes paths over 260 characters, never follows a link, keeps a worktree with
+  work in it, and deletes what an earlier failed removal left.
+- The guard lets a finished agent worktree (`.claude/worktrees/agent-*`) go without asking: no changed or
+  untracked file and no lock. Its ignored files (also `media/` or a local database there) are deleted
+  with it.
+- A recursive delete of a leftover worktree folder is refused with the script to run instead.
+
+If your only copy is at scope `user` and no settings file gives the marketplace a `ref` (the README's "Install"), run:
+
+```text
+claude plugin marketplace update superflow
+claude plugin update superflow@superflow --scope user
+```
+
+Otherwise, or when `claude plugin list` still shows an older version after that:
+
+1. Set the `ref` to `v1.0.5` in every settings file that names the marketplace, also where the entry has none:
+   `.claude/settings.json` and `.claude/settings.local.json` of each project, and `~/.claude/settings.json`. Do it in
+   the first one also when you use a copy of your own in that project: the next person installs what it says.
+2. Run `claude plugin list`. For every copy of Superflow on it, run these two commands with the scope of that copy
+   (`project`, `user` or `local`), in the folder of its project (`claude plugin list --json` names it, `projectPath`;
+   a copy at scope `user` has none, so any folder will do):
+
+   ```text
+   claude plugin marketplace add czekanskyy/superflow#v1.0.5 --scope <scope>
+   claude plugin update superflow@superflow --scope <scope>
+   ```
+
+Run `claude plugin list` again: every copy says 1.0.5, except one whose project folder is gone. Then start a new session.
+
 ## 1.0.4
 
 Codex models by their family name, a check of the `codex` and `claude` CLIs, and clearer skill texts. The guard is

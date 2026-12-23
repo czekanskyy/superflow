@@ -196,9 +196,12 @@ After merging: delete the remote task branch with `git push <remote> --delete <b
 non-protected branches), `git fetch` and update the local integration branch, run `worktree.sync`
 if set, and notify quietly with
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/notify.mjs" --priority low --title "<project>: merged" --message "<PR title>" --click <PR url>`.
-Remove the task worktree with `git worktree remove <path>`: the guard allows it without asking only
-when the worktree is under `worktree.root`, holds a `.agent-scope` file and is clean; otherwise it
-asks. Never move a worktree.
+From the main checkout, remove the task worktree and each implementer worktree with
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/worktree-remove.mjs" <path>`, never with `git worktree remove`, `rm -rf`, `rmdir`
+or `Remove-Item`: those stop at long paths on Windows or need a confirmation. The script takes long
+paths, also finishes what an earlier removal left behind, and keeps a worktree that holds work: leave
+that one and name it in the report, without asking and without another command for it. Never move a
+worktree.
 
 ## Usage limits
 

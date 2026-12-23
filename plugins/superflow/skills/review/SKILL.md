@@ -144,10 +144,8 @@ or failed, `no` when step 4 did not apply. A night run merges a task PR only whe
 line for its current head says APPROVE, so a new commit needs a new review comment.
 
 Then, for a PR or a branch, and whenever step 6 starts the review again, remove the worktree of step
-1 from the main checkout (the first `worktree` line of `git worktree list --porcelain`) with `git
-worktree remove --force <path>` when `worktree.root` is set and `git -C <path> status --porcelain
---ignored` lists only `.agent-scope` (the guard then lets it go unattended); else, or when the
-removal is refused, leave it and name it in the report with that command, never asking: a night run
+1 from the main checkout (the first `worktree` line of `git worktree list --porcelain`) with
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/worktree-remove.mjs" <path>`; when it keeps the worktree, leave it and name it in the report with that command, never asking: a night run
 defers a task whose step asks, and a leftover worktree changes no verdict.
 
 ## 7. Report

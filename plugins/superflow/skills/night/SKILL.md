@@ -247,8 +247,8 @@ A refusal (exit 1) names what failed. Act once, then run `merge` again; refused 
 
 After a merge, delete the remote task branch (`git push <remote> --delete <branch>`; a failure here
 is no error). Then, each as a command of its own, `cd "<main checkout>"` (the guard refuses to
-remove the folder the session stands in) and `git worktree remove <path>` for the task worktree and for
-each implementer worktree of the task; never move one. A refused removal is never a deferral (the
+remove the folder the session stands in) and `node "${CLAUDE_PLUGIN_ROOT}/scripts/worktree-remove.mjs" <path>` for the task worktree and for
+each implementer worktree of the task (never `git worktree remove` or a recursive delete); never move one. A refused removal is never a deferral (the
 task is merged): leave that worktree for the developer; the report lists what is left. Then go on with the
 next task. No push per task: the end of the run sends one.
 
