@@ -92,7 +92,9 @@ from the task worktree. Gates run one at a time on this machine (`gate.exclusive
 
 Red: give the failing step's output to the same implementer (SendMessage) to fix, then rerun.
 Red twice on the same task: for T1/T2 retry once with `models.implementerEscalation`; still red, stop,
-notify `--priority high`, and report. Never merge a red gate.
+notify with
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/notify.mjs" --priority high --title "<project>: build blocked" --message "<branch>: gate still red"`,
+and report. Never merge a red gate.
 
 ## 5. Review
 
@@ -176,17 +178,26 @@ another worktree) to the base branch, so the guard refuses it.
 
 After merging: delete the remote task branch with `git push <remote> --delete <branch>` (allowed for
 non-protected branches), `git fetch` and update the local integration branch, run `worktree.sync`
-if set, notify `--priority low` with the PR link. Remove the task worktree with
-`git worktree remove <path>`: the guard allows it without asking only when the worktree is under
-`worktree.root`, holds a `.agent-scope` file and is clean; otherwise it asks. Never move a worktree.
+if set, and notify quietly with
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/notify.mjs" --priority low --title "<project>: merged" --message "<PR title>" --click <PR url>`.
+Remove the task worktree with `git worktree remove <path>`: the guard allows it without asking only
+when the worktree is under `worktree.root`, holds a `.agent-scope` file and is clean; otherwise it
+asks. Never move a worktree.
 
 ## Usage limits
 
-Watch the usage figures you can see (status line, `/usage`, limit notices) against `limits`:
+Read the weekly percent with the usage tool (`mcp__ccd_session_mgmt__get_usage`) before step 3, after
+each gate and after each review round, and act on it against `limits`:
 - at `lowerEffortAt` percent: drop subagent effort one level (high to medium, medium to low);
-- at `warnAt`: notify `--priority high`, finish only small tasks already started, then write a
-  handoff prompt (what is done, branch, PR, next step, exact prompt to resume) to `paths.handoff`;
+- at `warnAt`: notify once with
+  `node "${CLAUDE_PLUGIN_ROOT}/scripts/notify.mjs" --priority high --title "<project>" --message "Weekly usage at the warn mark, only small tasks"`,
+  finish only small tasks already started, then write a handoff prompt (what is done, branch, PR,
+  next step, exact prompt to resume) to `paths.handoff`;
 - at `stopAt`: stop immediately after saving the handoff.
+
+Without that tool (outside the desktop app) you cannot read the figure. Never guess it: act on a
+percent the user gives or a limit notice names; with neither, work as configured and write "usage
+unreadable" in the report. In a night run `night` reads the usage and decides instead.
 
 ## 10. Report
 

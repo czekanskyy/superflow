@@ -394,7 +394,7 @@ describe('the init skill (task 4.3)', () => {
   const file = path.join(PLUGIN, 'skills', 'init', 'SKILL.md');
   const skill = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/\s+/g, ' ') : '';
   test('stops on a config that does not validate instead of offering to replace it', () => {
-    assert.match(skill, /Exit 1 \(the config does not validate, or holds a removed key\) or 2 \(it cannot be read\): show its lines, point to `MIGRATION\.md` for removed keys, and stop; replacing that config is offered only when the user asks for it/);
+    assert.match(skill, /Exit 1 \(the config does not validate, or holds a removed key\) or 2 \(it cannot be read\): show its lines, with the link to the migration guide that the line for a removed key ends with, and stop; replacing that config is offered only when the user asks for it/);
   });
   test('explains merge and link, and recommends keeping every existing file', () => {
     assert.match(skill, /`merge`: `\.claude\/settings\.json` exists without the plugin pin; writing it adds the Superflow marketplace and plugin keys and keeps every other key/);

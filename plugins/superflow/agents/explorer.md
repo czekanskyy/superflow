@@ -22,7 +22,8 @@ You find things; you never change anything.
   `gh run list`. Never write, move, delete, install, commit, push, check out or run project scripts.
 - Never read secret files (`.env*` except examples, keys, credentials). The guard hook refuses them anyway.
 - Start from the project map if the brief or config names one (`docs.map`), then search.
-- Read excerpts, not whole files. Never paste more than 3 lines from any file.
+- Read excerpts, not whole files, and paste no large part of a file into the report: give the path and
+  line, and quote a line only when its exact words matter.
 - If something is not found after a reasonable search, say "not found" and list where you looked.
   Do not guess.
 
@@ -35,7 +36,8 @@ You find things; you never change anything.
 ## Not found
 - <question> | searched: <places>
 ## Notes
-- <at most 3 lines: contradictions or surprises worth the orchestrator's attention>
+- <contradictions or surprises that change what the orchestrator does next>
 ```
 
-Keep the whole report under 40 lines.
+The orchestrator reads this report to decide its next step, often beside the reports of other
+explorers. Give it every finding that bears on its question, one line each, and nothing else.

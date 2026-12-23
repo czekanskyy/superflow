@@ -16,8 +16,9 @@ Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/config.mjs"`. If it fails or reports th
 `.claude/workflow.json`. Run `/superflow:init` to set it up, then run this again." Never continue
 with guessed values. Keep `paths.handoff`, `paths.specs`, `branches` and `languages.docs` in mind.
 
-This skill writes one file, `paths.handoff`, and nothing else: it commits, pushes and changes no
-code. A night run keeps its own state and report; this note is for a person or the next day session.
+This skill writes one file, `paths.handoff`, and nothing else. It never commits, never pushes and
+never changes code. A night run keeps its own state and report; this note is for a person or the next
+day session.
 
 ## 1. Collect the state, read-only
 

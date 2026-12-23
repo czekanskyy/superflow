@@ -570,7 +570,7 @@ describe('the stack skills (criterion 29)', () => {
     assert.match(build, /Agents cannot load a skill, so their briefs name these files to read/);
     assert.match(build, /the stack skill files of step 1 to read first/);
     const fix = flat('fix');
-    assert.match(fix, /When they return, read the stack skills of the files involved, as `\/superflow:build` step 1 picks them, before reproducing/);
+    assert.match(fix, /Then read the stack skills of the files involved, as `\/superflow:build` step 1 picks them, before reproducing/);
     assert.match(fix, /the stack skill files of step 1/);
     assert.match(flat('specify'), /the stack skill files the feature touches, as `\/superflow:build` step 1 picks them, for the planner to read first/);
   });

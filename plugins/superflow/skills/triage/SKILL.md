@@ -101,9 +101,3 @@ two blocks, each after a short line that says when to use it.
   ```
   /superflow:specify <request in your own words, with the answers from step 4>, tier Tn, risk paths: <expected risk paths or none>, slug <slug>
   ```
-
-**Next step:** once the routed task is merged, triage the next request the same way.
-
-```
-/superflow:triage <the next request in your own words>
-```

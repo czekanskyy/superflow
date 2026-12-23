@@ -128,7 +128,7 @@ and weekly percent. Then `<q> usage --window <pct> --weekly <pct> --session ...`
   next step, the exact resume prompt). Armed `--resumable`: `<q> run paused`, keep the marker, end
   the session without finish or report; a later call continues on `<night>`. Otherwise step 8.
 - `stop` (weekly): write the handoff, send
-  `notify.mjs --priority max --title "<project>" --message "Weekly usage limit, run stopped"`,
+  `node "${CLAUDE_PLUGIN_ROOT}/scripts/notify.mjs" --priority max --title "<project>" --message "Weekly usage limit, run stopped"`,
   `<q> run stopped`, then step 8.
 - Exit 3 (`unreadable`): start no task; treat it like `pause`.
 
