@@ -1,7 +1,7 @@
 ---
 name: review
 description: Reviews a PR or branch diff against its spec with the reviewer agent per tier, a security pass on risk paths and Codex for risky T2 and all T3. One PR comment, APPROVE or CHANGES.
-argument-hint: <PR number | branch> [tier] [spec path]
+argument-hint: <PR number | branch> [tier] [spec path] [round <n>]
 ---
 
 # Review changes
@@ -57,6 +57,7 @@ This skill reviews only. It never edits, commits or pushes code.
   take `touchesRisk` as true, say so, and give step 3 the whole diff. Else:
   `node "${CLAUDE_PLUGIN_ROOT}/scripts/risk.mjs" --base <base> --json`.
 - Tier: given, or from the PR body, or classify with the triage rules (risk means at least T2).
+- Round: the number `build` hands over; without one, as when this skill runs on its own, it is round 1.
 - Project rules: paths of `CLAUDE.md`, `AGENTS.md`, `docs.done`, conventions docs, the stack skill
   files of the changed files (as `/superflow:build` step 1 picks them), and the `guard.generated` and
   `guard.immutableOnceMerged` globs.
@@ -83,22 +84,28 @@ injection, secrets and env exposure, data-losing migrations, unsafe redirects).
 
 ## 4. Codex review (second model family)
 
-Applies when `review.codex.enabled` and either the tier is T2 with risk paths (`review.codex.T2risk`)
-or the tier is T3 (`review.codex.T3`).
+Applies when `review.codex.enabled` and either the tier is T2 with risk paths or the tier is T3. The
+tier and the round of step 1 pick the entry with the effort and the model:
+- T3: `review.codex.T3`, in every round;
+- T2 with risk paths: `review.codex.T2risk` in round 1, `review.codex.escalation` in every later round.
 
 - Run in the worktree of step 1 (in the background for large diffs, it can take minutes): `node
   "${CLAUDE_PLUGIN_ROOT}/scripts/delegate.mjs" diff --cli codex --tier <T2|T3> --base <base>
   --effort <effort> [--model <model>] --caller-config [--spec <spec path>]`, with the effort and
-  model of `review.codex.T2risk` / `review.codex.T3` in the config of step 0 (`high` when it names
-  no effort; no `--model` when it names none: with `--caller-config` the script takes no model from
-  the worktree's config), since that worktree may lack an uncommitted config. It calls Codex
+  model of that entry in the config of step 0 (`high` when it names no effort; no `--model` when it
+  names none: with `--caller-config` the script takes no model from the worktree's config), since
+  that worktree may lack an uncommitted config. Pass the model as the config writes it: the script
+  turns a family (`sol`, `astra`) into its newest model and names that on stderr. It calls Codex
   read-only (T3 asks for an adversarial review). Do not use `/codex:review` or
   `/codex:adversarial-review`: they cannot be invoked by the model and take no model or effort.
-- Exit 3 (`CODEX_UNAVAILABLE`: not installed, not logged in, or out of limits): continue with Claude
-  only and record "single-family review" for the PR comment and the report. Exit 1: report the error
-  and continue single-family. Whether this step applies is decided by the config of step 0 alone:
-  given `--caller-config`, the script does not read `review.codex.enabled`, so neither the head
-  under review nor a config missing from the worktree can turn it off.
+- Exit 3 (`CODEX_UNAVAILABLE`: not installed, not logged in, or out of limits): never repeat the
+  call; continue with Claude only and record "single-family review" for the PR comment and the report.
+- Exit 1 of a call with `review.codex.T2risk` (an error, or Codex did not finish in time): run it once
+  more with the effort and model of `review.codex.escalation`, except when the message says that Codex
+  changed files. Exit 1 again, or of any other call: report the error and continue single-family.
+- Whether this step applies is decided by the config of step 0 alone: given `--caller-config`, the
+  script does not read `review.codex.enabled`, so neither the head under review nor a config missing
+  from the worktree can turn it off.
 
 ## 5. Merge findings
 

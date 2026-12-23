@@ -106,6 +106,28 @@ export function write(root, rel, text) {
 }
 
 /**
+ * A folder for PATH that holds a program of each name (a shell script on POSIX, a .cmd on Windows), all
+ * of them fixtures/fake-cli/fake-bin.mjs: FAKE_BIN_PLAN says what each call prints and how it exits.
+ */
+export function fakeBin(...names) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'superflow-bin-'));
+  const fake = fileURLToPath(new URL('./fixtures/fake-cli/fake-bin.mjs', import.meta.url));
+  for (const name of names) {
+    if (process.platform === 'win32') fs.writeFileSync(path.join(dir, `${name}.cmd`), `@"${process.execPath}" "${fake}" ${name} %*\r\n`);
+    else {
+      fs.writeFileSync(path.join(dir, name), `#!/bin/sh\nexec "${process.execPath}" "${fake}" ${name} "$@"\n`);
+      fs.chmodSync(path.join(dir, name), 0o755);
+    }
+  }
+  return dir;
+}
+
+/** The calls the programs of fakeBin() logged to a file, oldest first. */
+export function fakeCalls(log) {
+  return fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
+}
+
+/**
  * Why a one-line YAML value would not parse, or null. Plain values may not hold `: ` or ` #` and may
  * not start with an indicator; quoted values close their quote at the end; a flow list closes too.
  */

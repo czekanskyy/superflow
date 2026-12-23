@@ -232,11 +232,12 @@
         "codex": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Second-family review through the Codex plugin. Review only, never writes code.",
+          "description": "Second model family through the Codex plugin: review, and the diagnosis of a failure an implementer is stuck on. Never writes code.",
           "properties": {
             "enabled": { "type": "boolean", "default": true },
-            "T2risk": { "$ref": "#/$defs/codexChoice" },
-            "T3": { "$ref": "#/$defs/codexChoice" }
+            "T2risk": { "$ref": "#/$defs/codexChoice", "description": "The first review round of a T2 task on risk paths." },
+            "T3": { "$ref": "#/$defs/codexChoice", "description": "Every review round of a T3 task." },
+            "escalation": { "$ref": "#/$defs/codexChoice", "description": "Every later review round of a T2 task on risk paths, the one repeat of a T2risk call that failed, and the diagnosis of a failure an implementer is stuck on." }
           }
         }
       }
@@ -441,7 +442,11 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "model": { "type": "string" },
+        "model": {
+          "type": "string",
+          "description": "A model family, written with letters alone (sol, astra): the newest listed model gpt-<version>-<family> of `codex debug models`. Or a model's full name (gpt-6.2-sol), passed as it is. When the family is not found, and with an empty string, Codex runs on its default model.",
+          "examples": ["sol", "astra", "gpt-6.2-sol"]
+        },
         "effort": { "enum": ["low", "medium", "high", "xhigh"] }
       }
     }

@@ -92,7 +92,7 @@ settings and the steps to take by hand. Changes per release are in [CHANGELOG.md
 Requirements: Claude Code 2.1.329 or later, Node 20 or newer, git, and the GitHub CLI (`gh`) logged
 in for pull requests and commit statuses. A second opinion from Codex or Grok is optional: `review`
 uses the Codex plugin for Claude Code when it is installed and says "single-family review" when it
-is not.
+is not. The config names a Codex model by its family (`sol`, `astra`), and the newest one is used.
 
 ## Skills
 
@@ -119,7 +119,7 @@ Build and review:
 | `/superflow:fix <bug>` | you or Claude | Red first in every tier: reproduce, root cause, failing regression test, minimal fix, then the `build` steps |
 | `/superflow:prove <spec task or PR>` | you or Claude | Fresh evidence per acceptance criterion, cheapest first, in a table for the PR (`build` runs it for T2 and T3) |
 | `/superflow:review <PR or branch>` | you or Claude | Independent review, security pass on risk paths, a second opinion on risky work |
-| `/superflow:delegate <diff, plan or decision>` | you or Claude | A read-only second opinion from Codex CLI or Grok CLI; fails when the other CLI changed a file |
+| `/superflow:delegate <diff, plan, decision or diagnose>` | you or Claude | A read-only second opinion from Codex CLI or Grok CLI, or a diagnosis when the work is stuck; fails when the other CLI changed a file |
 
 Stack skills (Claude loads them when it works on matching files, and `build`, `fix` and `specify`
 name them): `/superflow:nextjs`, `/superflow:payload`, `/superflow:rust`, `/superflow:tauri`.

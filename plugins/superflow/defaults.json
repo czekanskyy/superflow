@@ -30,7 +30,12 @@
   "review": {
     "maxRounds": 2,
     "securityReviewOnRisk": true,
-    "codex": { "enabled": true, "T2risk": { "effort": "high" }, "T3": { "effort": "high" } }
+    "codex": {
+      "enabled": true,
+      "T2risk": { "model": "sol", "effort": "high" },
+      "T3": { "model": "astra", "effort": "high" },
+      "escalation": { "model": "astra", "effort": "high" }
+    }
   },
   "limits": { "lowerEffortAt": 75, "warnAt": 90, "stopAt": 95, "nightWindowPauseAt": 90 },
   "guard": {

@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+Codex models.
+
+- A Codex model in `review.codex` can be a family, a name of letters alone such as `sol` or `astra`.
+  `delegate.mjs` takes the newest listed model of it from `codex debug models` and names it on stderr
+  (`sol -> gpt-6.2-sol`). Any other name passes unchanged. When no list can be read or it lacks the
+  family, Codex runs on its default model and stderr says so. The Codex plugin's own short name `spark`
+  is letters alone too, so it is read as a family now: write that model's full name.
+- New defaults: `review.codex.T2risk` is `sol`, `review.codex.T3` is `astra`, both with effort `high`.
+  Until now neither named a model, so Codex ran on its default one. A project that names a model keeps
+  it; one that wants the default of Codex sets `"model": ""`.
+- New key `review.codex.escalation` (default `astra`, effort `high`). A T2 task on risk paths is reviewed
+  by `T2risk` in the first round and by `escalation` in every later one. A `T2risk` call that fails or
+  runs out of time is repeated once with `escalation`, unless Codex changed a file.
+- New mode `delegate.mjs diagnose --file <notes>`, read-only like the others: the root cause with its
+  evidence, the hypotheses it rejected and the smallest fix in words. `build` asks for it in T2 after the
+  second red gate, `fix` in T2 and T3 after the second failed fix, both before the retry on
+  `models.implementerEscalation`. The notes go to OpenAI, so they hold no secret. Codex still writes no
+  code.
+
 ## 1.0.3
 
 One fix of the guard, for PowerShell. Please update, above all before a night run: in 1.0.0 to 1.0.2 a command behind

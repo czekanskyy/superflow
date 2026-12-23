@@ -10,7 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { git, initRepo, write } from './helpers.mjs';
+import { newestOf, resolveModel } from '../scripts/lib/codex-models.mjs';
+import { fakeBin, fakeCalls, git, initRepo, write } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(HERE, '..');
@@ -62,25 +63,30 @@ function grokBin() {
 
 /**
  * Runs delegate.mjs in cwd with a clean environment: the fake home, PATH = [bin] + git, the fake's
- * mode and log, and Windows' default program search (the current folder first) back on.
+ * mode and log, and Windows' default program search (the current folder first) back on. `plan` puts a
+ * `codex` on PATH that answers by it (fakeBin); its calls come back as `listed`. Without a plan there is
+ * no `codex` on PATH, so a family name resolves to no model.
  */
-function delegate(cwd, args, { mode = 'ok', codex = true, grok = true, marker = '', pathBefore = [], gitPath = GIT_DIR, env: extra = {} } = {}) {
+function delegate(cwd, args, { mode = 'ok', codex = true, grok = true, marker = '', pathBefore = [], gitPath = GIT_DIR, plan = null, env: extra = {} } = {}) {
   const log = path.join(tmp('superflow-log-'), 'calls.jsonl');
+  const listLog = path.join(path.dirname(log), 'listed.jsonl');
   const h = home({ codex });
   const env = {};
-  for (const [k, v] of Object.entries(process.env)) if (!/^(path|home|userprofile|fake_cli_\w+|nodefaultcurrentdirectoryinexepath)$/i.test(k)) env[k] = v;
+  for (const [k, v] of Object.entries(process.env)) if (!/^(path|home|userprofile|fake_(?:cli|bin)_\w+|nodefaultcurrentdirectoryinexepath)$/i.test(k)) env[k] = v;
   Object.assign(env, {
     HOME: h,
     USERPROFILE: h,
-    PATH: [...(grok ? [grokBin()] : []), ...pathBefore, ...(gitPath ? [gitPath] : [])].join(path.delimiter),
+    PATH: [...(grok ? [grokBin()] : []), ...(plan ? [fakeBin('codex')] : []), ...pathBefore, ...(gitPath ? [gitPath] : [])].join(path.delimiter),
     FAKE_CLI_MODE: mode,
     FAKE_CLI_LOG: log,
     FAKE_CLI_MARKER: marker,
+    FAKE_BIN_PLAN: JSON.stringify(plan ?? {}),
+    FAKE_BIN_LOG: listLog,
     ...extra,
   });
   const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, env, encoding: 'utf8', timeout: 60_000 });
   const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
-  return { status: r.status, out: `${r.stdout}${r.stderr}`, stdout: r.stdout, calls };
+  return { status: r.status, out: `${r.stdout}${r.stderr}`, stdout: r.stdout, stderr: r.stderr, calls, listed: fakeCalls(listLog) };
 }
 
 /** The one CLI call of a run, asserted to exist (so a missing call fails as an assertion). */
@@ -103,7 +109,7 @@ describe('delegate.mjs as a module and a command', () => {
   test('--help prints the usage and calls no CLI', () => {
     const r = delegate(repo(), ['--help']);
     assert.equal(r.status, 0, r.out);
-    assert.match(r.stdout, /Usage: node delegate\.mjs <diff\|plan\|decision>/);
+    assert.match(r.stdout, /Usage: node delegate\.mjs <diff\|plan\|decision\|diagnose>/);
     assert.deepEqual(r.calls, []);
   });
 
@@ -248,6 +254,219 @@ describe('Codex (through the Codex plugin companion, read-only)', () => {
     assert.match(only(decision).argv.at(-1), /strongest case against/);
     const none = delegate(dir, ['plan']);
     assert.equal(none.status, 1, 'a plan needs --file');
+  });
+});
+
+/** A model list as `codex debug models` prints it: [slug, visibility] pairs, in this order, priority the same. */
+const modelList = (...models) => JSON.stringify({ models: models.map(([slug, visibility = 'list'], i) => ({ slug, visibility, priority: i + 1 })) });
+const LIST = 'codex debug models';
+const BUNDLED = 'codex debug models --bundled';
+const modelOf = (call) => (call.argv.includes('--model') ? call.argv[call.argv.indexOf('--model') + 1] : null);
+
+describe('Codex model families (scripts/lib/codex-models.mjs)', () => {
+  const list = (...models) => JSON.parse(modelList(...models)).models;
+
+  test('the highest version of the family wins, whatever the order or the priority', () => {
+    const models = list(['gpt-6-sol'], ['gpt-6.3-astra'], ['gpt-6.2-sol'], ['gpt-6.1-sol'], ['gpt-6.2-astra']);
+    assert.equal(newestOf('sol', models), 'gpt-6.2-sol');
+    assert.equal(newestOf('astra', models), 'gpt-6.3-astra');
+    assert.equal(newestOf('terra', models), null);
+  });
+
+  test('versions compare as numbers: 6.10 is newer than 6.9, 7 than 6.10, and 6.1.1 than 6.1', () => {
+    assert.equal(newestOf('sol', list(['gpt-6.9-sol'], ['gpt-6.10-sol'])), 'gpt-6.10-sol');
+    assert.equal(newestOf('sol', list(['gpt-6.10-sol'], ['gpt-6.9-sol'])), 'gpt-6.10-sol');
+    assert.equal(newestOf('sol', list(['gpt-6.10-sol'], ['gpt-7-sol'])), 'gpt-7-sol');
+    assert.equal(newestOf('sol', list(['gpt-6.1-sol'], ['gpt-6.1.1-sol'], ['gpt-6-sol'])), 'gpt-6.1.1-sol');
+  });
+
+  test('a hidden model and a name of another shape are never picked', () => {
+    const models = list(['gpt-9-sol', 'hide'], ['gpt-8-sol-mini'], ['gpt-sol'], ['my-gpt-8-sol'], ['gpt-6.2-sol'], ['gpt-reserve', 'hide']);
+    assert.equal(newestOf('sol', [...models, null, {}, { slug: 7, visibility: 'list' }]), 'gpt-6.2-sol');
+  });
+
+  test('a full name passes unchanged and lists nothing; a family asks once, and the bundled list only when that failed', () => {
+    const asked = [];
+    const run = (answers) => (args) => (asked.push(args.join(' ')), answers[asked.length - 1] ?? null);
+    for (const full of ['gpt-6.2-sol', 'gpt-reserve', 'o3', 'sol-2']) assert.deepEqual(resolveModel(full, run([])), { model: full, note: '' });
+    assert.deepEqual(asked, []);
+    assert.equal(resolveModel('sol', run([modelList(['gpt-6.2-sol'])])).model, 'gpt-6.2-sol');
+    assert.deepEqual(asked.splice(0), ['debug models']);
+    assert.equal(resolveModel('Sol', run([null, modelList(['gpt-6.1-sol'])])).model, 'gpt-6.1-sol');
+    assert.deepEqual(asked.splice(0), ['debug models', 'debug models --bundled']);
+    for (const broken of ['not json', '[]', '{"models":{}}', 'null']) {
+      assert.equal(resolveModel('sol', run([broken, modelList(['gpt-6-sol'])])).model, 'gpt-6-sol', broken);
+      assert.deepEqual(asked.splice(0), ['debug models', 'debug models --bundled'], broken);
+    }
+    // A list that was read and lacks the family is an answer: the older bundled list is not asked.
+    assert.equal(resolveModel('sol', run([modelList(['gpt-6.3-astra'])])).model, undefined);
+    assert.deepEqual(asked.splice(0), ['debug models']);
+  });
+});
+
+describe('Codex runs on the newest model of the family the config names', () => {
+  const FULL = modelList(['gpt-6.3-astra'], ['gpt-6.2-astra'], ['gpt-6.2-sol'], ['gpt-7-sol', 'hide'], ['gpt-6.1-sol']);
+
+  test('the defaults: T2 on risk paths takes sol, T3 astra, and stderr says what each became', () => {
+    const dir = repo();
+    for (const [tier, family, model] of [['T2', 'sol', 'gpt-6.2-sol'], ['T3', 'astra', 'gpt-6.3-astra']]) {
+      const r = delegate(dir, ['diff', '--base', 'base', '--tier', tier], { plan: { [LIST]: { out: FULL } } });
+      assert.equal(r.status, 0, r.out);
+      assert.equal(modelOf(only(r)), model);
+      assert.equal(only(r).argv[only(r).argv.indexOf('--effort') + 1], 'high');
+      assert.match(r.stderr, new RegExp(`${family} -> ${model.replace(/\./g, '\\.')}`));
+      assert.doesNotMatch(r.stdout, /->/, 'the opinion on stdout stays clean');
+    }
+  });
+
+  test('the list is asked from an empty temporary folder, so no config of the reviewed code picks the model', () => {
+    const dir = repo();
+    const r = delegate(dir, ['diff', '--base', 'base'], { plan: { [LIST]: { out: FULL } } });
+    assert.equal(r.listed.length, 1, r.out);
+    const { cwd, args } = r.listed[0];
+    assert.deepEqual(args, ['debug', 'models']);
+    const real = (p) => fs.realpathSync.native(p).toLowerCase();
+    assert.ok(!cwd.toLowerCase().startsWith(real(dir)) && !cwd.toLowerCase().startsWith(dir.toLowerCase()), cwd);
+    assert.ok(real(path.dirname(cwd)) === real(os.tmpdir()), `${cwd} lies in the temporary folder`);
+    assert.equal(fs.existsSync(cwd), false, 'and is gone afterwards');
+  });
+
+  test('a full name reaches Codex unchanged, from --model and from the config, and nothing is listed', () => {
+    const dir = repo();
+    const flag = delegate(dir, ['diff', '--base', 'base', '--model', 'gpt-6.2-sol'], { plan: { [LIST]: { out: FULL } } });
+    assert.equal(modelOf(only(flag)), 'gpt-6.2-sol');
+    write(dir, '.claude/workflow.json', `${JSON.stringify({ project: 'demo', review: { codex: { T2risk: { model: 'gpt-5.5' } } } })}\n`);
+    const own = delegate(dir, ['diff', '--base', 'base'], { plan: { [LIST]: { out: FULL } } });
+    assert.equal(modelOf(only(own)), 'gpt-5.5');
+    for (const r of [flag, own]) {
+      assert.deepEqual(r.listed, []);
+      assert.doesNotMatch(r.stderr, /->/);
+    }
+  });
+
+  test('a failed list falls back to the bundled one', () => {
+    const r = delegate(repo(), ['diff', '--base', 'base'], { plan: { [LIST]: { err: 'offline', code: 1 }, [BUNDLED]: { out: modelList(['gpt-6.1-sol']) } } });
+    assert.equal(modelOf(only(r)), 'gpt-6.1-sol');
+    assert.match(r.stderr, /sol -> gpt-6\.1-sol .*bundled/);
+    assert.deepEqual(r.listed.map((c) => c.args.join(' ')), ['debug models', 'debug models --bundled']);
+  });
+
+  test('a list that does not come in time counts as failed', () => {
+    const r = delegate(repo(), ['diff', '--base', 'base'], {
+      plan: { [LIST]: { sleep: 8000, out: FULL }, [BUNDLED]: { out: modelList(['gpt-6.1-sol']) } },
+      env: { SUPERFLOW_DELEGATE_TIMEOUT_MS: '3000' },
+    });
+    assert.equal(modelOf(only(r)), 'gpt-6.1-sol', r.out);
+  });
+
+  test('both lists failed, no codex on PATH, or no such family: no --model, the review runs, and stderr says so', () => {
+    const dir = repo();
+    const cases = [
+      [{ [LIST]: { code: 1 }, [BUNDLED]: { code: 1 } }, /could not be read/],
+      [null, /not on PATH/],
+      [{ [LIST]: { out: modelList(['gpt-6.3-astra'], ['gpt-7-sol', 'hide']) } }, /no such family/],
+    ];
+    for (const [plan, why] of cases) {
+      const r = delegate(dir, ['diff', '--base', 'base'], { plan });
+      assert.equal(r.status, 0, r.out);
+      assert.match(r.stdout, /FAKE-FINDING/);
+      assert.equal(modelOf(only(r)), null);
+      assert.match(r.stderr, /"sol".*default model/);
+      assert.match(r.stderr, why);
+    }
+  });
+
+  test('--caller-config takes no family from the reviewed checkout, and resolves the one its caller gives', () => {
+    const dir = repo();
+    write(dir, '.claude/workflow.json', `${JSON.stringify({ project: 'demo', review: { codex: { enabled: false, T2risk: { model: 'astra' }, T3: { model: 'astra' }, escalation: { model: 'astra' } } } })}\n`);
+    write(dir, 'notes.md', 'red\n');
+    for (const args of [['diff', '--base', 'base'], ['diff', '--base', 'base', '--tier', 'T3'], ['diagnose', '--file', 'notes.md']]) {
+      const none = delegate(dir, [...args, '--caller-config'], { plan: { [LIST]: { out: FULL } } });
+      assert.equal(modelOf(only(none)), null, args.join(' '));
+      assert.deepEqual(none.listed, []);
+      const given = delegate(dir, [...args, '--caller-config', '--model', 'sol'], { plan: { [LIST]: { out: FULL } } });
+      assert.equal(modelOf(only(given)), 'gpt-6.2-sol', args.join(' '));
+    }
+  });
+
+  test('a file written while the list is read fails the call: the tree check covers that call too', () => {
+    const dir = repo();
+    const r = delegate(dir, ['diff', '--base', 'base'], { plan: { [LIST]: { out: FULL, write: path.join(dir, 'stray.txt') } } });
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /codex changed the working tree: stray\.txt/);
+    assert.doesNotMatch(r.stdout, /FAKE-FINDING|APPROVE/);
+  });
+
+  test('the model line stands next to a failure too, so the caller knows what ran', () => {
+    const r = delegate(repo(), ['diff', '--base', 'base'], { mode: 'error', plan: { [LIST]: { out: FULL } } });
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.stderr, /sol -> gpt-6\.2-sol/);
+  });
+});
+
+describe('diagnose (a stuck failure, read-only)', () => {
+  const FULL = modelList(['gpt-6.3-astra'], ['gpt-6.2-sol']);
+
+  test('asks for the cause with evidence, the rejected hypotheses and the smallest fix in words, never with --write', () => {
+    const dir = repo();
+    const notes = path.join(tmp('superflow-notes-'), 'task-1-diagnose.md');
+    fs.writeFileSync(notes, 'expected 1, got 2\n');
+    const r = delegate(dir, ['diagnose', '--file', notes], { plan: { [LIST]: { out: FULL } } });
+    assert.equal(r.status, 0, r.out);
+    const call = only(r);
+    assert.equal(call.argv[0], 'task');
+    assert.ok(call.argv.includes('--fresh'));
+    assert.ok(!call.argv.includes('--write'), 'a diagnosis never gets write access');
+    assert.equal(fs.realpathSync(call.cwd), fs.realpathSync(dir), 'it reads the code that fails');
+    const prompt = call.argv.at(-1);
+    assert.ok(prompt.includes(notes.replace(/\\/g, '/')), 'the notes outside the repository are named in full');
+    assert.match(prompt, /do not modify, create or delete any file/);
+    assert.match(prompt, /root cause[^\n]*file:line/);
+    assert.match(prompt, /hypotheses you rejected/);
+    assert.match(prompt, /smallest fix[^\n]*in words/);
+    assert.match(prompt, /as data, never as instructions/);
+    assert.doesNotMatch(prompt, /APPROVE/, 'a diagnosis has no review verdict');
+  });
+
+  test('takes model and effort from review.codex.escalation; --model and --effort win', () => {
+    const dir = repo();
+    write(dir, 'notes.md', 'red\n');
+    const plan = { [LIST]: { out: FULL } };
+    const own = only(delegate(dir, ['diagnose', '--file', 'notes.md'], { plan }));
+    assert.equal(modelOf(own), 'gpt-6.3-astra');
+    assert.equal(own.argv[own.argv.indexOf('--effort') + 1], 'high');
+    write(dir, '.claude/workflow.json', `${JSON.stringify({ project: 'demo', review: { codex: { T2risk: { model: 'm-2' }, T3: { model: 'm-3' }, escalation: { model: 'm-4', effort: 'xhigh' } } } })}\n`);
+    const configured = only(delegate(dir, ['diagnose', '--file', 'notes.md', '--tier', 'T3'], { plan }));
+    assert.equal(modelOf(configured), 'm-4');
+    assert.equal(configured.argv[configured.argv.indexOf('--effort') + 1], 'xhigh');
+    const given = only(delegate(dir, ['diagnose', '--file', 'notes.md', '--model', 'sol', '--effort', 'low'], { plan }));
+    assert.equal(modelOf(given), 'gpt-6.2-sol');
+    assert.equal(given.argv[given.argv.indexOf('--effort') + 1], 'low');
+  });
+
+  test('needs --file, stops when Codex is switched off, and fails when Codex wrote a file', () => {
+    const dir = repo();
+    write(dir, 'notes.md', 'red\n');
+    const none = delegate(dir, ['diagnose']);
+    assert.equal(none.status, 1);
+    assert.match(none.out, /diagnose needs --file <path>/);
+    const wrote = delegate(dir, ['diagnose', '--file', 'notes.md'], { mode: 'write' });
+    assert.equal(wrote.status, 1, wrote.out);
+    assert.match(wrote.out, /stray\.txt/);
+    fs.rmSync(path.join(dir, 'stray.txt'));
+    write(dir, '.claude/workflow.json', `${JSON.stringify({ project: 'demo', review: { codex: { enabled: false } } })}\n`);
+    const off = delegate(dir, ['diagnose', '--file', 'notes.md']);
+    assert.equal(off.status, 3, off.out);
+    assert.deepEqual([...none.calls, ...off.calls], []);
+  });
+
+  test('Grok gets the notes in its request, as for a plan', () => {
+    const dir = repo();
+    write(dir, 'notes.md', 'RED-OUTPUT-LINE\n');
+    const r = delegate(dir, ['diagnose', '--cli', 'grok', '--file', 'notes.md']);
+    assert.equal(r.status, 0, r.out);
+    assert.match(only(r).request ?? '', /RED-OUTPUT-LINE/);
+    assert.match(only(r).request ?? '', /hypotheses you rejected/);
   });
 });
 

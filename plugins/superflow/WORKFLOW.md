@@ -271,6 +271,21 @@ Default role mapping (override any of it in `models`):
 | `dep-researcher` | haiku (read-only) |
 | writer (PR bodies, docs, log) | haiku |
 
+Codex runs on models of its own, set in `review.codex` with an effort each:
+
+- `T2risk` (default `sol`, high): the first review round of a T2 task on risk paths;
+- `T3` (default `astra`, high): every review round of a T3 task;
+- `escalation` (default `astra`, high): every later review round of a T2 task on risk paths, the one
+  repeat of a `T2risk` call that failed or ran out of time, and the diagnosis of a failure an
+  implementer is stuck on (see Review policy).
+
+A model of letters alone is a **family**. Codex knows no such names, so `delegate.mjs` reads the list
+Codex prints (`codex debug models`, else the one shipped with the CLI) and takes the listed model
+`gpt-<version>-<family>` with the highest version, for example `sol -> gpt-6.2-sol`, which it names on
+stderr. So a new release of a family is used without a change here. Any other name is a model's own and
+passes unchanged: write `gpt-6.2-sol` to stay on one. When no list can be read or it has no such family,
+the call says so and Codex runs on its default model; an empty string always asks for that.
+
 Usage thresholds (`limits`, percent of your weekly limit):
 - **75 (`lowerEffortAt`):** subagent effort drops one level; models stay.
 - **90 (`warnAt`):** push warning, finish only small tasks already started, write a handoff prompt to
@@ -282,10 +297,16 @@ Usage thresholds (`limits`, percent of your weekly limit):
 - T0: none beyond the gate.
 - T1: `reviewer` on the T1 model, fresh context, against the plan in the PR.
 - T2: `reviewer` on the T2/T3 model against the spec; on risk paths also a security pass and a Codex
-  review (`review.codex.T2risk`).
+  review (`review.codex.T2risk` in the first round, `review.codex.escalation` in every later one).
 - T3: `reviewer` plus Codex adversarial review (`review.codex.T3`).
-- Codex only reviews, never writes code. If it is missing or out of limits, review continues with
-  Claude and the PR says "single-family review".
+- Codex only reviews and diagnoses, never writes code. If it is missing or out of limits, review
+  continues with Claude and the PR says "single-family review".
+- Diagnosis: when an implementer is stuck (T2 after the second red gate, a bug in T2 or T3 after the
+  second failed fix), `build` and `fix` ask Codex once for the root cause with its evidence, the
+  hypotheses it rejected and the smallest fix in words, before the last retry on
+  `models.implementerEscalation`. The notes it gets hold the failing output, what was tried and what
+  changed, and no secret, since they go to OpenAI. The implementer checks the answer against the code
+  before it uses it. Without Codex the retry runs as usual.
 - At most `review.maxRounds` fix rounds (default 2), then the orchestrator asks you.
 - Findings carry a concrete failure scenario and a severity (blocker, major, minor). No style nits.
 - A bug fix, or a T2 or T3 logic task, without red-to-green evidence in its PR gets CHANGES, unless
@@ -530,8 +551,9 @@ first, then patches in one T1 PR, families separately as T2, majors one by one w
 **Do I need GitHub Actions?** Not for task PRs: the local gate and its commit status replace CI there.
 Keep CI on PRs into protected branches.
 
-**What if the gate is red twice?** The implementer gets one escalation attempt on the stronger model.
-Still red: the task stops, you get a notification and a report.
+**What if the gate is red twice?** The implementer gets one escalation attempt on the stronger model, in
+T2 with a diagnosis by Codex when it is available. Still red: the task stops, you get a notification and
+a report.
 
 **Can an agent merge into my protected branch?** No. The bash guard refuses it. Server-side branch
 protection is still recommended, because hooks only see what runs through Claude Code.

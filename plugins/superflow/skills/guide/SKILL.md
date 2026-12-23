@@ -71,7 +71,7 @@ When the question is which skill fits, pick from the whole set:
 | `/superflow:fix` | a bug, in any tier: failing regression test first |
 | `/superflow:review` | an independent review of a PR or branch |
 | `/superflow:prove` | fresh evidence for each acceptance criterion, in a table for the PR (`build` runs it for T2 and T3) |
-| `/superflow:delegate` | a read-only second opinion from Codex or Grok on a diff, a plan or a decision (`review` runs it for risky T2 and all T3) |
+| `/superflow:delegate` | a read-only second opinion from Codex or Grok on a diff, a plan, a decision or a failure the work is stuck on (`review` runs it for risky T2 and all T3, `build` and `fix` before their last retry) |
 | `/superflow:grill` | a vague idea turned into a brief, one question at a time (starts only when you type it) |
 | `/superflow:research` | one question answered in a sourced note with a recommendation (starts only when you type it) |
 | `/superflow:decide` | a decision recorded as an ADR or in the project's decisions file (starts only when you type it) |
