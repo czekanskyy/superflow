@@ -24,7 +24,7 @@ let templatesDir;
 function templates() {
   if (templatesDir) return templatesDir;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'superflow-templates-'));
-  for (const f of ['agents.md', 'claude.md']) fs.copyFileSync(path.join(PLUGIN, 'templates', f), path.join(dir, f));
+  for (const f of ['agents.template.md', 'claude.template.md']) fs.copyFileSync(path.join(PLUGIN, 'templates', f), path.join(dir, f));
   fs.cpSync(path.join(FIXTURES, 'skills'), path.join(dir, 'skills'), { recursive: true });
   return (templatesDir = dir);
 }
@@ -724,7 +724,7 @@ describe('the presets (criterion 27, task 5.4)', () => {
 
   test('init fills Markdown only: another file of a skill template is copied as it is', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'superflow-templates-'));
-    for (const f of ['agents.md', 'claude.md']) fs.copyFileSync(path.join(TEMPLATES, f), path.join(dir, f));
+    for (const f of ['agents.template.md', 'claude.template.md']) fs.copyFileSync(path.join(TEMPLATES, f), path.join(dir, f));
     write(dir, 'skills/notes/SKILL.md', '# {project} on {integration}\n');
     write(dir, 'skills/notes/scripts/run.sh', 'echo {project} {integration}\n');
     const preset = { name: 'x', config: { branches: { integration: 'dev', protected: ['main'] }, commands: { test: 'npm test' }, gate: { steps: ['test'] } }, skills: ['notes'] };
@@ -735,7 +735,7 @@ describe('the presets (criterion 27, task 5.4)', () => {
 
   test('the runner sections take the line endings of the skill they go into', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'superflow-templates-'));
-    for (const f of ['agents.md', 'claude.md']) fs.copyFileSync(path.join(TEMPLATES, f), path.join(dir, f));
+    for (const f of ['agents.template.md', 'claude.template.md']) fs.copyFileSync(path.join(TEMPLATES, f), path.join(dir, f));
     write(dir, 'skills/write-tests/SKILL.md', '---\r\nname: write-tests\r\n---\r\n\r\n# Tests\r\n\r\n{runners}\r\n');
     write(dir, 'runners/one.md', '### One\n\nFirst.\n');
     write(dir, 'runners/two.md', '### Two\n');

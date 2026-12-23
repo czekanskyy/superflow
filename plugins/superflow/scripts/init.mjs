@@ -243,8 +243,8 @@ export function planInit({ root, preset, pluginRoot = PLUGIN_ROOT, templatesDir 
       extraKnownMarketplaces: { [MARKETPLACE.name]: { source: { source: 'github', repo: MARKETPLACE.repo, ref: `v${version}` } } },
       enabledPlugins: { [MARKETPLACE.plugin]: true },
     }],
-    ['AGENTS.md', fill(read('agents.md'), values)],
-    ['CLAUDE.md', fill(read('claude.md'), values)],
+    ['AGENTS.md', fill(read('agents.template.md'), values)],
+    ['CLAUDE.md', fill(read('claude.template.md'), values)],
   ];
   for (const skill of p.skills ?? []) {
     const dir = path.join(templatesDir, 'skills', skill);
