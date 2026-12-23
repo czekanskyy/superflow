@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Codex models.
+Codex models, and a check of the `codex` and `claude` CLIs.
 
 - A Codex model in `review.codex` can be a family, a name of letters alone such as `sol` or `astra`.
   `delegate.mjs` takes the newest listed model of it from `codex debug models` and names it on stderr
@@ -20,6 +20,14 @@ Codex models.
   second red gate, `fix` in T2 and T3 after the second failed fix, both before the retry on
   `models.implementerEscalation`. The notes go to OpenAI, so they hold no secret. Codex still writes no
   code.
+- New skill `/superflow:cli` and script `cli-check.mjs`: are the `codex` and `claude` CLIs current and
+  logged in. It names the command for each problem and changes nothing. The newest versions come from the
+  npm registry, without anything about the user; of `claude auth status` only the login state and its
+  end date are read. What cannot be read is "unknown", not a problem.
+- New `SessionStart` hook: the same check in a project with `.claude/workflow.json`, at most once in 24
+  hours. It prints one line when there is a problem, nothing otherwise, and never blocks a session.
+- `night` checks the CLIs before it arms. A Claude login that ends before the run would stops it. A
+  logged-out Codex and an outdated CLI are warnings; nothing is updated at night.
 
 ## 1.0.3
 

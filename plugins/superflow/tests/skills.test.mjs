@@ -26,6 +26,7 @@ const D9 = {
   report: { flag: false, night: true, mainUse: 'Writes the report that ends a night run' },
   launch: { flag: false, night: false, mainUse: 'Walks the go-live list' },
   guide: { flag: false, night: false, mainUse: 'Shows where the work stands' },
+  cli: { flag: false, night: false, mainUse: 'Checks whether the codex and claude command line tools are current and logged in' },
   nextjs: { flag: false, night: false, mainUse: 'Guides work on a Next.js app' },
   payload: { flag: false, night: false, mainUse: 'Guides Payload CMS schema work' },
   rust: { flag: false, night: false, mainUse: 'Guides Rust work' },
@@ -87,10 +88,10 @@ describe('the YAML check', () => {
 });
 
 describe('the D9 table itself', () => {
-  test('flags 12 skills and lists 15, as D9 decides', () => {
+  test('flags 12 skills and lists 16, as D9 decides', () => {
     const flagged = Object.keys(D9).filter((s) => D9[s].flag);
     assert.equal(flagged.length, 12);
-    assert.equal(Object.keys(D9).length - flagged.length, 15);
+    assert.equal(Object.keys(D9).length - flagged.length, 16);
   });
 
   test('marks night, report, triage, tweak, build, fix, review, prove and delegate as night-path skills', () => {
@@ -197,6 +198,34 @@ describe('guide', () => {
   test('names every skill with its command', () => {
     const text = fs.readFileSync(path.join(SKILLS, 'guide', 'SKILL.md'), 'utf8');
     for (const { name } of skills) assert.ok(text.includes(`/superflow:${name}`), `guide does not name /superflow:${name}`);
+  });
+});
+
+describe('cli', () => {
+  const skill = skills.find((s) => s.name === 'cli');
+  const text = () => fs.readFileSync(path.join(SKILLS, 'cli', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+
+  test('is a cheap read-only check that Claude may start itself', () => {
+    assert.ok(skill, 'no skill cli');
+    assert.equal(skill.fields.get('model'), 'haiku');
+    assert.equal(skill.fields.has('allowed-tools'), false);
+    assert.match(text(), /This skill only reads: it never installs, updates or logs in/);
+  });
+
+  test('works without .claude/workflow.json', () => {
+    assert.match(text(), /It needs no `\.claude\/workflow\.json`/);
+    assert.doesNotMatch(text(), /config\.mjs|## 0\. Load the config/);
+  });
+
+  test('runs the script, shows a table and gives the command of every problem in a code block of its own', () => {
+    assert.match(text(), /`node "\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/cli-check\.mjs" --json`/);
+    assert.match(text(), /\| CLI \| Installed \| Newest \| Login \|/);
+    assert.match(text(), /its `command`, exactly as printed, in a code block of its own/);
+    assert.match(text(), /`unknown` is not a problem/);
+  });
+
+  test('never looks at the account itself', () => {
+    assert.match(text(), /Never run `claude auth status` or `codex login status` yourself: the first also prints the e-mail address and the organization/);
   });
 });
 
@@ -961,6 +990,21 @@ describe('night skills on one night branch (criteria 18, 19, 23)', () => {
     assert.doesNotMatch(night, /queue\.mjs" route|<q> route|night\.merge|--squash --match-head-commit <sha>`/);
     assert.match(night, /never `gh pr merge`/);
     assert.match(night, /`gh pr create --base <night>`/);
+  });
+
+  test('night checks the CLIs before it arms, and only a Claude login that ends too early stops it', () => {
+    const night = read('night');
+    const step1 = night.slice(night.indexOf('## 1. Arm'), night.indexOf('## 2. Claim'));
+    const at = step1.indexOf('scripts/cli-check.mjs" --json --until <time>');
+    assert.ok(at > 0, 'step 1 does not run the check');
+    assert.ok(at < step1.indexOf('night-lock.mjs" acquire'), 'the check comes before arming');
+    const flat = step1.replace(/\s+/g, ' ');
+    assert.match(flat, /with the same time arguments/);
+    assert.match(flat, /`loginCoversWindow` of `clis\.claude` is `false`: [^.]*\. Say so with `loginExpiresAt`, give the command below and stop without arming\. ``` claude auth login ```/);
+    assert.match(flat, /`review\.codex\.enabled` is on in the config and `login` of `clis\.codex` is `out`: warn that Claude alone will review this run \("single-family review"\), name `codex login`, and go on/);
+    assert.match(flat, /Anything else in `problems`, such as an outdated version, is a warning: print it with its command and go on/);
+    assert.match(flat, /`unknown`, `null` or a check that fails is no reason to stop/);
+    assert.match(flat, /Never update a CLI or log in during a night run/);
   });
 
   test('an armed call completes an earlier night that ended before its final PR, before it reopens the run (D22)', () => {

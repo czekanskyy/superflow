@@ -108,6 +108,7 @@ flowchart TD
   end
   subgraph anytime [Any time]
     guide
+    cli
     align
     upgrade
     handoff
@@ -134,6 +135,7 @@ flowchart TD
 7. **Release.** `/superflow:audit` reports on the app, `/superflow:launch` walks the go-live list
    with that report, and the project skills `release`, `deploy` and `release-stage` ship it.
 8. **Any time.** `/superflow:guide` says where the work stands and what to run next,
+   `/superflow:cli` checks that the `codex` and `claude` CLIs are current and logged in,
    `/superflow:align` brings docs in step with the code, `/superflow:upgrade` plans dependency
    updates, `/superflow:handoff` leaves a note for the next session, and `/superflow:learn` turns a
    lesson into drafted changes.
@@ -381,6 +383,23 @@ Messages carry only a title and a link.
 | high | a question waits for you, usage at 90 or 95 percent, a task was set aside after two red gates |
 | low | PR ready, merged into the integration branch, report written |
 
+## Command line tools
+
+`/superflow:cli` checks the `codex` and `claude` CLIs on PATH: the installed version, the newest one and
+the login. It only reads. It names the command for each problem (`codex update`, `claude update`,
+`codex login`, `claude auth login`), and you run it.
+
+- `codex` is outdated below `latest`, `claude` below `stable`; the newest version shows either way.
+- The newest versions come from the public npm registry; nothing about you is sent. Of the Claude login
+  only its state and its end date are read, never the e-mail address or the organization.
+- No network, no answer in time or an unknown format is "unknown", which is not a problem. Neither is a
+  CLI that is not installed.
+
+A `SessionStart` hook runs the same check when a session starts or resumes: only in a project with
+`.claude/workflow.json` and at most once in 24 hours for the whole machine. It prints one line when there
+is a problem and nothing otherwise, takes at most 5 seconds and never blocks a session. `night` runs the
+check before it arms a run (see Night mode).
+
 ## Skill catalog
 
 "You" in the Starts column means the skill starts only when you type it
@@ -412,6 +431,7 @@ start the others when a request fits, and a trigger starts `night` from a prompt
 | `/superflow:audit` | you | `/superflow:audit --deep http://localhost:3000` |
 | `/superflow:launch` | you or Claude | `/superflow:launch https://example.com` |
 | `/superflow:guide` | you or Claude | `/superflow:guide` |
+| `/superflow:cli` | you or Claude | `/superflow:cli` |
 | `/superflow:align` | you | `/superflow:align docs/` |
 | `/superflow:upgrade` | you | `/superflow:upgrade` |
 | `/superflow:handoff` | you | `/superflow:handoff Finish task 3 of the newsletter spec` |
@@ -449,7 +469,9 @@ It needs the `night` config key, with these keys:
    earlier night has no final pull request yet.
 2. **Arm and run.** `/superflow:night --until 06:00` (or `--for 8`, optionally `--start <time>`)
    arms the run (a marker plus a sleep lock; the box may not exceed `night.maxRunHours`), claims it
-   and works the queue. Start it from a trigger or by hand. A trigger's prompt is written in plain
+   and works the queue. Before arming it checks the CLIs: a Claude login that ends before the run would
+   stops it, with `claude auth login` as the fix. A logged-out Codex (reviews then come from Claude
+   alone) and an outdated CLI are only warnings, and nothing is updated at night. Start it from a trigger or by hand. A trigger's prompt is written in plain
    words, because a scheduled fire runs only skills Claude may invoke itself:
    `Run the superflow night skill with --until 06:00`.
 3. **The night branch.** The run fetches the target, cuts the night branch from it and pushes it.

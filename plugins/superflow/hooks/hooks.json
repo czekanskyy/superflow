@@ -1,6 +1,21 @@
 {
-  "description": "Superflow guards: refuses dangerous shell and PowerShell commands and secret reads, runs project checks after edits and before stopping, and sends phone notifications.",
+  "description": "Superflow guards: refuses dangerous shell and PowerShell commands and secret reads, runs project checks after edits and before stopping, checks the codex and claude CLIs once a day at session start, and sends phone notifications.",
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/cli-check-hook.mjs"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",

@@ -9,9 +9,9 @@ Every project value comes from the project's `.claude/workflow.json`, deep-merge
 | Folder | Contents |
 |---|---|
 | `agents/` | `explorer`, `quick-fixer`, `implementer`, `planner`, `reviewer`, `dep-researcher` |
-| `skills/` | idea and spec: `init`, `grill`, `research`, `decide`, `triage`, `specify`, `design`; build and review: `tweak`, `build`, `fix`, `prove`, `review`, `delegate`; stack: `nextjs`, `payload`, `rust`, `tauri`; night: `queue`, `night`, `report`; release and upkeep: `audit`, `launch`, `guide`, `align`, `upgrade`, `handoff`, `learn` |
-| `hooks/` | bash guard, file guard, post-edit checks (`onEdit`), stop check, notifications (with a night branch) |
-| `scripts/` | `config.mjs`, `init.mjs`, `risk.mjs`, `gate.mjs`, `notify.mjs`, `deps.mjs`, `delegate.mjs`, `queue.mjs`, `night-lock.mjs`, `night-branch.mjs` |
+| `skills/` | idea and spec: `init`, `grill`, `research`, `decide`, `triage`, `specify`, `design`; build and review: `tweak`, `build`, `fix`, `prove`, `review`, `delegate`; stack: `nextjs`, `payload`, `rust`, `tauri`; night: `queue`, `night`, `report`; release and upkeep: `audit`, `launch`, `guide`, `cli`, `align`, `upgrade`, `handoff`, `learn` |
+| `hooks/` | bash guard, file guard, post-edit checks (`onEdit`), stop check, notifications (with a night branch), the daily check of the `codex` and `claude` CLIs at session start |
+| `scripts/` | `config.mjs`, `init.mjs`, `risk.mjs`, `gate.mjs`, `notify.mjs`, `deps.mjs`, `delegate.mjs`, `cli-check.mjs`, `queue.mjs`, `night-lock.mjs`, `night-branch.mjs` |
 | `presets/` | `nextjs-payload`, `rust`, `tauri`: the configs and project skills `init` writes |
 | `templates/` | the spec template, the `AGENTS.md` and `CLAUDE.md` skeletons, the project skills (`deploy`, `release`, `release-stage`, `write-tests`) and the runner sections of `write-tests` (`vitest`, `playwright`, `node-test`, `cargo`) |
 | `schema/` | JSON Schema for `.claude/workflow.json` |

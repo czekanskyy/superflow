@@ -124,6 +124,7 @@ working even with the new name: type the command yourself instead.
 
 New in 1.0, with no 0.5 name: `init`, `grill`, `research`, `decide`, `design`, `prove`, `delegate`,
 `audit`, `launch`, `handoff`, `learn`, and the stack skills `nextjs`, `payload`, `rust` and `tauri`.
+Added after 1.0: `cli`.
 
 `scripts/codex-review.mjs` is gone: the Codex pass of `review` runs through
 `delegate.mjs diff --cli codex`. Call that instead if a script of yours ran the old one.
