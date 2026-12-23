@@ -365,6 +365,13 @@ Hooks run on every tool call in the project. Summary:
   by setup) or as the gate's result records, `.claude/state/gate/<sha>.json` (nothing else under the
   root `.claude/state/`). Any other ignored file (local databases, uploads, media) makes the guard
   ask;
+- the same for an agent worktree, `.claude/worktrees/agent-*` of the main checkout: no
+  `worktree.root` and no `.agent-scope` needed, ignored files do not count, a changed or untracked
+  file or a lock makes the guard ask;
+- `node scripts/worktree-remove.mjs <path>`: the way to remove a worktree. It applies the two rules
+  above itself, takes paths over 260 characters, never follows a link and also deletes what a failed
+  removal left under one of those two folders (no `.git`, or one that points nowhere). A recursive
+  delete of such a folder by another command is refused with a pointer to it;
 - `git push <remote> --delete <task-branch>` for non-protected branches.
 
 A stop check runs `stopCheck.commands` when an agent tries to finish with uncommitted code changes

@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   anyGlob,
   currentBranch,
@@ -24,6 +25,7 @@ import { MarkerLockError, isNightSession, mainCheckout, markerPath, nightFiles, 
 import { baseName, parseCommandLine, parseOpts } from '../scripts/lib/shell.mjs';
 import { analyzeRisk } from '../scripts/risk.mjs';
 
+const REMOVE_SCRIPT = normalizePath(fileURLToPath(new URL('../scripts/worktree-remove.mjs', import.meta.url)));
 const CALL_TIMEOUT_MS = 20000;
 const TOTAL_BUDGET_MS = 90000;
 
@@ -667,7 +669,7 @@ function evalGit(cmd, ctx, state, out) {
       } else if (args[0] === 'remove') {
         const target = args.slice(1).filter((a) => !a.startsWith('-')).pop();
         if (target === undefined || !worktreeRemovable(target, ctx, gitCwd)) {
-          ask('git worktree remove deletes a working tree. Confirm it holds nothing uncommitted (it is removed without asking only inside worktree.root, with a .agent-scope file and a clean status).');
+          ask(`git worktree remove deletes a working tree. Confirm it holds nothing uncommitted. A finished worktree goes without asking with node "${REMOVE_SCRIPT}" <path>, long paths included.`);
         }
       } else if (args[0] === 'prune') {
         ask('git worktree prune deletes a working tree. Confirm it holds nothing uncommitted.');
@@ -690,16 +692,22 @@ function evalGit(cmd, ctx, state, out) {
  *   the gate's result records, `.claude/state/gate/<sha>.json` (read on disk: nothing else may
  *   sit under the root `.claude/state/`).
  *   Any other ignored file (local databases, uploads, media) makes it ask.
+ * An agent worktree, `<main checkout>/.claude/worktrees/agent-*` (Claude Code's own, thrown away with
+ * the agent), needs neither `worktree.root` nor `.agent-scope`, and its ignored files do not count: it
+ * only has to hold no changed or untracked file and no lock.
  */
 export function worktreeRemovable(target, ctx, cwd) {
   const wtRoot = ctx.config.worktree?.root;
-  if (!wtRoot || !ctx.repoRoot || typeof target !== 'string' || /[$`*?[]/.test(target)) return false;
+  if (!ctx.repoRoot || typeof target !== 'string' || /[$`*?[]/.test(target)) return false;
   const real = (p) => normalizePath(fs.realpathSync(p));
   const lc = (s) => (process.platform === 'win32' ? s.toLowerCase() : s);
   try {
     const abs = real(toAbsolute(expandHome(target), cwd));
-    const roots = [mainCheckout(ctx.repoRoot) ?? ctx.repoRoot, ctx.repoRoot].map((d) => toAbsolute(wtRoot, d)).filter((d) => fs.existsSync(d));
-    if (!roots.some((d) => isInside(abs, real(d), { strict: true }))) return false;
+    const main = mainCheckout(ctx.repoRoot) ?? ctx.repoRoot;
+    const agentRoot = toAbsolute('.claude/worktrees', main);
+    const agent = fs.existsSync(agentRoot) && lc(path.posix.dirname(abs)) === lc(real(agentRoot)) && path.posix.basename(abs).startsWith('agent-');
+    const roots = wtRoot ? [main, ctx.repoRoot].map((d) => toAbsolute(wtRoot, d)).filter((d) => fs.existsSync(d)) : [];
+    if (!agent && !roots.some((d) => isInside(abs, real(d), { strict: true }))) return false;
     const list = String(ctx.call('git', ['worktree', 'list', '--porcelain'], { cwd: ctx.repoRoot }));
     const trees = [];
     for (const line of list.split(/\r?\n/)) {
@@ -715,9 +723,10 @@ export function worktreeRemovable(target, ctx, cwd) {
     for (const p of protectedDirs) {
       if (lc(p) === lc(abs) || isInside(p, abs)) return false;
     }
-    if (!fs.statSync(path.join(abs, '.agent-scope')).isFile()) return false;
+    if (agent && list.split(/\r?\n\r?\n/).some((b) => /^locked\b/m.test(b) && lc(normalizePath(/^worktree (.+)$/m.exec(b)?.[1].trim() ?? '')).endsWith(`/${lc(path.posix.basename(abs))}`))) return false;
+    if (!agent && !fs.statSync(path.join(abs, '.agent-scope')).isFile()) return false;
     const removable = new Set((ctx.config.guard?.removableDirs ?? []).map((d) => d.toLowerCase()));
-    const status = String(ctx.call('git', ['-C', abs, 'status', '--porcelain', '--ignored'], { cwd: abs }));
+    const status = String(ctx.call('git', ['-C', abs, '-c', 'core.longpaths=true', 'status', '--porcelain', '--ignored=matching'], { cwd: abs }));
     for (const raw of status.split(/\r?\n/)) {
       const l = raw.trimEnd();
       if (!l) continue;
@@ -727,6 +736,7 @@ export function worktreeRemovable(target, ctx, cwd) {
       const file = entry.replace(/\/$/, '');
       if (code === '??' && file === '.agent-scope') continue;
       if (code !== '!!') return false;
+      if (agent) continue;
       if (file === '.agent-scope') continue;
       // The root-level .env exception is for files only: an ignored directory named .env.x is not derived.
       if (!isDir && !file.includes('/') && /^\.env($|\.)/.test(file)) continue;
@@ -1500,11 +1510,20 @@ function evalSecrets(cmd, ctx, state, out) {
   }
 }
 
+/** True for a folder directly under `.claude/worktrees` of the main checkout or under `worktree.root`. */
+function isWorktreeFolder(abs, ctx) {
+  const lc = (s) => (process.platform === 'win32' ? s.toLowerCase() : s);
+  const main = mainCheckout(ctx.repoRoot) ?? ctx.repoRoot;
+  const roots = ['.claude/worktrees', ctx.config.worktree?.root].filter(Boolean).map((r) => toAbsolute(r, main));
+  return roots.some((r) => lc(path.posix.dirname(abs)) === lc(r));
+}
+
 /** Classifies one recursive-delete target: null (allowed) or {decision, reason}. */
 export function classifyRemoval(target, ctx, cwd) {
   const config = ctx.config;
   const removable = new Set((config.guard?.removableDirs ?? []).map((d) => d.toLowerCase()));
-  const t = expandHome(target);
+  // The long path form \\?\C:\... names the same folder.
+  const t = expandHome(target).replace(/^[\\/]{2}\?[\\/]/, '');
   if (t === '' || t === '{}' || /\$/.test(t)) {
     return { decision: 'ask', reason: `Recursive delete of "${target}": the path depends on a variable or placeholder and cannot be checked. Run it with the literal path (the guard checks the command before it runs and cannot resolve shell variables), or confirm the exact target.` };
   }
@@ -1519,12 +1538,15 @@ export function classifyRemoval(target, ctx, cwd) {
     const gitFile = path.join(abs, '.git');
     if (fs.existsSync(gitFile) && fs.statSync(gitFile).isFile()) {
       if (worktreeRemovable(target, ctx, cwd)) return null;
-      return { decision: 'ask', reason: `Recursive delete of "${target}" removes a git worktree. Prefer git worktree remove; confirm it holds nothing uncommitted.` };
+      return { decision: 'ask', reason: `Recursive delete of "${target}" removes a git worktree. Confirm it holds nothing uncommitted; a finished one goes without asking with node "${REMOVE_SCRIPT}" <path>.` };
     }
   } catch {
     // ignore
   }
   const root = ctx.repoRoot;
+  if (root && isWorktreeFolder(abs, ctx)) {
+    return { decision: 'deny', reason: `Recursive delete of "${target}" refused: it is a worktree folder. Run node "${REMOVE_SCRIPT}" "${abs}" from the main checkout: it takes long paths, needs no confirmation and keeps a worktree with work in it.` };
+  }
   if (root && lc(abs) === lc(root)) return { decision: 'deny', reason: `Recursive delete of the repository root ("${target}") refused.` };
   if (root && isInside(root, abs)) return { decision: 'deny', reason: `Recursive delete of "${target}" refused: it contains the repository.` };
   if (!root || !isInside(abs, root)) return { decision: 'deny', reason: `Recursive delete of "${target}" refused: it is outside the repository. Delete it yourself if it really should go.` };

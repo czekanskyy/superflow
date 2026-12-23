@@ -2157,7 +2157,7 @@ describe('git worktree', () => {
   test('git status is asked for ignored files too', () => {
     const exec = gitStatus('');
     run('git worktree remove .claude/worktrees/s1', exec);
-    assert.ok(exec.calls.some((c) => / status --porcelain --ignored$/.test(c)));
+    assert.ok(exec.calls.some((c) => / status --porcelain --ignored=matching$/.test(c)));
   });
   test('worktree move denied with the reason', () => {
     const v = evaluateBash('git worktree move .claude/worktrees/s1 elsewhere', { cwd: repo, config: wtCfg, exec: mockExec(), branch: 'feature/x', tmpDir: FAKE_TMP, env: {} });

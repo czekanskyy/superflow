@@ -44,7 +44,7 @@ on 0.5, leave your user settings as they are, apart from the ref above.
    ```json
    "extraKnownMarketplaces": {
      "superflow": {
-       "source": { "source": "github", "repo": "czekanskyy/superflow", "ref": "v1.0.4" }
+       "source": { "source": "github", "repo": "czekanskyy/superflow", "ref": "v1.0.5" }
      }
    }
    ```
@@ -67,14 +67,14 @@ on 0.5, leave your user settings as they are, apart from the ref above.
 4. Each teammate adds the new marketplace and installs the new plugin once, in the project folder:
 
    ```text
-   claude plugin marketplace add czekanskyy/superflow#v1.0.4 --scope project
+   claude plugin marketplace add czekanskyy/superflow#v1.0.5 --scope project
    claude plugin install superflow@superflow --scope project
    ```
 
    The first command is needed: `claude plugin install` does not add the marketplace the settings
    file names, and fails with `Plugin "superflow" not found in marketplace "superflow"`. If the
    first command says that the source does not match your user settings, you added `superflow` there
-   without a ref: set `"ref": "v1.0.4"` in that entry and run it again.
+   without a ref: set `"ref": "v1.0.5"` in that entry and run it again.
 
 Switching on a branch, while other branches or worktrees still have the old settings: change and
 commit the settings first and do step 4 right after it: until then a new session on your branch has
