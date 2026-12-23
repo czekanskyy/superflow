@@ -1,7 +1,7 @@
 # Superflow 1.0 handoff
 
-Updated 2026-12-20: Superflow 1.0.2 is released and in use in the pilot project, and 1.0.3 is prepared. What is
-in it and what is left is under "Open questions". Claims below were true at the time they were written; re-check the
+Updated 2026-12-23: Superflow 1.0.3 is released, and 1.0.4 is prepared. What is in it and what is left is under
+"Open questions". Claims below were true at the time they were written; re-check the
 repository state before acting on them.
 
 ## Done
@@ -359,6 +359,15 @@ In 1.0.3, with its scope, its "Not seen" list and its rounds in the PR body:
 - #56 (merged 129fd35), the guard: PowerShell is read a second time, by its statements, so a command behind an
   assignment, in a block, in `@( )` or after `return` is judged like the plain one. The first reading stays as it
   was in 1.0.2, and the stricter verdict counts. The first trial night was to wait for this fix and its release.
+
+In 1.0.4, none of it in the guard; the PR bodies say what was not run:
+
+- #58 (merged bcaaa82): the templates of `init` are `agents.template.md` and `claude.template.md`, so that Claude
+  Code does not load them as instructions of this repository. Nothing changes for a project.
+- #59 (merged 6453acd), texts only: every Next step prompt is a code block, and the findings of a prompt audit.
+- #60 (merged 7b28f69): Codex models by family name, `review.codex.escalation`, `delegate.mjs diagnose`,
+  `cli-check.mjs` with the skill `cli`, a `SessionStart` hook and the check before a night run is armed. No eval
+  was run for #59 and #60, and `cli` has none.
 
 For a later version (nothing below is started; every guard change gets a scope list and a "Not seen" list
 first):

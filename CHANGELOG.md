@@ -1,8 +1,35 @@
 # Changelog
 
-## Unreleased
+## 1.0.4
 
-Codex models, and a check of the `codex` and `claude` CLIs.
+Codex models by their family name, a check of the `codex` and `claude` CLIs, and clearer skill texts. The guard is
+the one of 1.0.3. If your reviews use Codex, read the new defaults and the note on `spark` below.
+
+If your only copy is at scope `user` and no settings file gives the marketplace a `ref` (the README's "Install"), run:
+
+```text
+claude plugin marketplace update superflow
+claude plugin update superflow@superflow --scope user
+```
+
+Otherwise, or when `claude plugin list` still shows an older version after that:
+
+1. Set the `ref` to `v1.0.4` in every settings file that names the marketplace, also where the entry has none:
+   `.claude/settings.json` and `.claude/settings.local.json` of each project, and `~/.claude/settings.json`. Do it in
+   the first one also when you use a copy of your own in that project: the next person installs what it says.
+2. Run `claude plugin list`. For every copy of Superflow on it, run these two commands with the scope of that copy
+   (`project`, `user` or `local`), in the folder of its project (`claude plugin list --json` names it, `projectPath`;
+   a copy at scope `user` has none, so any folder will do):
+
+   ```text
+   claude plugin marketplace add czekanskyy/superflow#v1.0.4 --scope <scope>
+   claude plugin update superflow@superflow --scope <scope>
+   ```
+
+Run `claude plugin list` again: every copy says 1.0.4, except one whose project folder is gone. Then start a new session.
+
+If you come from 1.0.2 or older, read the entries in between too: 1.0.3 closes a gap of the guard in PowerShell, and
+1.0.2 says what to check when your project sets `worktree.setup`.
 
 - A Codex model in `review.codex` can be a family, a name of letters alone such as `sol` or `astra`.
   `delegate.mjs` takes the newest listed model of it from `codex debug models` and names it on stderr
@@ -28,6 +55,11 @@ Codex models, and a check of the `codex` and `claude` CLIs.
   hours. It prints one line when there is a problem, nothing otherwise, and never blocks a session.
 - `night` checks the CLIs before it arms. A Claude login that ends before the run would stops it. A
   logged-out Codex and an outdated CLI are warnings; nothing is updated at night.
+- Every prompt under "Next step" is a code block of its own now, so it copies with one click.
+- Skill and agent texts that contradicted each other or pointed at something that is not there are corrected.
+  `triage` ends with one next step, `build` reads the weekly usage with the usage tool of the app, every
+  notification names its full command, and `fix` and `align` start explorers only for more than a couple of
+  searches.
 
 ## 1.0.3
 

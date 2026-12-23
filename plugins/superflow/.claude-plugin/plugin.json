@@ -1,6 +1,6 @@
 {
   "name": "superflow",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Tiered task workflow for Claude Code: triage, quick fixes, build tasks, independent review, local merge gate and guard hooks, all driven by a per-project .claude/workflow.json.",
   "author": {
     "name": "Dominik Czekański",
